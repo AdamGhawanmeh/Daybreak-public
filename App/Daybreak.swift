@@ -19,7 +19,7 @@ import UserNotifications
                     #if targetEnvironment(simulator)
                     await store.seedFromEnvironment()
                     #endif
-                    for await _ in AlarmManager.shared.alarmUpdates { store.refresh(); Conductor.shared.beat() }
+                    for await _ in AlarmManager.shared.alarmUpdates { Pulse.count("update"); store.refresh() } // Beats when something changed.
                 }
                 .onChange(of:phase,initial:true) { _, p in Conductor.shared.move(to:p) }
         }
