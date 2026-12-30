@@ -74,7 +74,7 @@ struct Editor: View {
                 VStack(spacing:2) {
                     DatePicker("Time",selection:$time,displayedComponents:.hourAndMinute).datePickerStyle(.wheel).labelsHidden().frame(maxWidth:.infinity,maxHeight:168).clipped()
                     Ticking { now in
-                        if let date = draft.next(after:now) { Text("Rings in \(until(date,from:now))").font(.footnote.weight(.semibold)).foregroundStyle(Color.dawn).contentTransition(.numericText()).accessibilityIdentifier("ringsIn") }
+                        if let date = draft.next(after:now) { Text("Rings in \(until(date,from:now))").font(.footnote.weight(.semibold)).foregroundStyle(Color.dawn).contentTransition(.numericText()).accessibilityIdentifier("ringsIn").alignmentGuide(.listRowSeparatorLeading) { _ in 0 }.frame(maxWidth:.infinity) }
                     }
                 }
                 HStack(spacing:12) {

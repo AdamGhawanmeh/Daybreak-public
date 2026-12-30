@@ -4,7 +4,7 @@ import XCTest
 final class OnboardingTests: XCTestCase {
     let app = XCUIApplication()
     let springboard = XCUIApplication(bundleIdentifier:"com.apple.springboard")
-    override func setUp() { continueAfterFailure = false; app.launchArguments = ["-onboarding","YES"] }
+    override func setUp() { continueAfterFailure = false; app.launchArguments = ["-onboarding","YES"]; app.launchEnvironment["DAYBREAK_FRESH"] = "1" }
 
     private func capture(_ name: String) {
         let shot = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
@@ -75,6 +75,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Set your first alarm"].waitForExistence(timeout:5))
         app.terminate()
         app.launchArguments = []
+        app.launchEnvironment = [:]
         app.launch()
         XCTAssertTrue(app.staticTexts["Set your first alarm"].waitForExistence(timeout:8))
         XCTAssertFalse(app.staticTexts["Welcome to Daybreak"].exists,"skipping is remembered")

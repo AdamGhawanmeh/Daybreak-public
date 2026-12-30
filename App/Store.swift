@@ -145,6 +145,13 @@ final class Database {
     private init() {
         do {
             let store = try Database()
+            #if targetEnvironment(simulator)
+            // UI tests share one simulator, and some end with an alarm that is still ringing.
+            if ProcessInfo.processInfo.environment["DAYBREAK_FRESH"] != nil {
+                try store.save(Ledger())
+                UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+            }
+            #endif
             data = try store.read()
             db = store
         } catch { message = error.localizedDescription }
