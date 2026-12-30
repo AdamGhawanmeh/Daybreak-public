@@ -65,7 +65,7 @@ public enum Mission: String, Codable, CaseIterable, Sendable {
 }
 
 /// One mission of an alarm, with its own settings.
-public struct Step: Codable, Equatable, Identifiable, Sendable {
+public struct Step: Codable, Hashable, Identifiable, Sendable {
     public var id = UUID()
     public var mission: Mission
     /// Rounds, repetitions, steps or seconds. See `Mission.unit`.
