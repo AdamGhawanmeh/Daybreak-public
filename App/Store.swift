@@ -43,7 +43,16 @@ struct Session: Identifiable, Codable {
     var levels: [Int]?
     /// Seconds of movement in each minute, 0...60.
     var movement: [Int]?
+    /// Background, seconds of snoring and loudest snore of each minute. See SoundMeter.
+    var floors: [Int]?
+    var snoring: [Int]?
+    var loudness: [Int]?
+    var clips: [SnoreClip]?
+    /// The app was closed during the night.
+    var recovered: Bool?
+    var soundIssue: SoundIssue?
 }
+enum SoundIssue: String, Codable { case denied, unavailable, storage }
 struct Ledger: Codable {
     var alarms: [Occurrence] = []
     /// Unused since 0.5. Still written so that 0.4 can read this database.
@@ -54,6 +63,12 @@ struct Ledger: Codable {
     /// Nil until the first habit is made.
     var habits: [Habit]?
     var habitEntries: [HabitEntry]?
+    /// Newest first. Nil until an alarm is finished or snoozed.
+    var wakes: [WakeRecord]?
+    /// Call inside the update that ends or moves `a`, with `a` as it was before.
+    mutating func record(_ a: Occurrence,_ outcome: WakeRecord.Outcome,at now: Date = Date()) {
+        wakes = WakeHistory.recording(a,outcome,at:now,in:wakes ?? [])
+    }
 }
 enum Problem: String, LocalizedError {
     case database = "Cannot access alarm storage. Check free space."
@@ -182,7 +197,10 @@ final class Database {
         do {
             try update { ledger in
                 ledger.alarms = alarms
-                for (a,event) in ended { ledger.history.insert("\(now.formatted()) · \(event) · \(a.rule.name)",at:0) }
+                for (a,event) in ended { 
+                    ledger.history.insert("\(now.formatted()) · \(event) · \(a.rule.name)",at:0)
+                    if a.rule.habit == nil { ledger.record(a,.unfinished,at:now) }
+                }
             }
         } catch { message = error.localizedDescription; return }
         if ended.contains(where:{$0.0.id == active}) { active = nil; noticesUntil = .distantPast }
@@ -332,11 +350,11 @@ final class Database {
         await replace(old,event:event) { _ in new }
     }
     /// `next` receives the stored alarm, which can be newer than the copy a view holds.
-    private func replace(_ old: Occurrence?, event: String, resolving: Bool = false, next: @escaping (Occurrence?)->Occurrence?) async {
+    private func replace(_ old: Occurrence?, event: String, outcome: WakeRecord.Outcome? = nil, next: @escaping (Occurrence?)->Occurrence?) async {
         await serial { [self] in
             let stored = old.flatMap { o in data.alarms.first { $0.id == o.id } }
             if old != nil && stored == nil { return }
-            if !resolving, let stored, stored.phase(at:Date()).isLocked {
+            if outcome == nil, let stored, stored.phase(at:Date()).isLocked {
                 message = "This alarm is ringing. Finish it before making changes."
                 return
             }
@@ -347,6 +365,7 @@ final class Database {
                 try update { ledger in
                     if let stored {
                         ledger.alarms.removeAll { $0.id == stored.id }
+                        if let outcome, stored.rule.habit == nil { ledger.record(stored,outcome) }
                     }
                     if let new { ledger.alarms.append(new) }
                     ledger.history.insert("\(Date().formatted()) · \(event) · \(stored?.rule.name ?? new?.rule.name ?? "")",at:0)
@@ -375,7 +394,7 @@ final class Database {
     }
     func finish(_ a: Occurrence, escaped: Bool = false) async {
         guard active == a.id else { return }
-        await replace(a,event:escaped ? "Emergency Escape" : "Completed",resolving:true) { stored in
+        await replace(a,event:escaped ? "Emergency Escape" : "Completed",outcome:escaped ? .escaped : .completed) { stored in
             let now = Date()
             return (escaped ? nil : stored?.followup(now:now)) ?? stored?.concluded(at:now)
         }
@@ -391,7 +410,7 @@ final class Database {
     }
     func snooze(_ a: Occurrence) async {
         guard a.snoozed(now:Date()) != nil else { return }
-        await replace(a,event:"Snoozed",resolving:true) { $0?.snoozed(now:Date()) }
+        await replace(a,event:"Snoozed",outcome:.snoozed) { $0?.snoozed(now:Date()) }
     }
     /// Opens the mission from the ringing screen. Persisted, so a relaunch returns to the mission.
     func engage(_ a: Occurrence) {

@@ -21,6 +21,7 @@ import WakeCore
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey:Any]? = nil) -> Bool {
         SleepRemote.start()
+        Bedtime.shared.start()
         #if WIDGET_BUILD
         Broadcast.shared.start()
         #endif
@@ -56,7 +57,7 @@ enum Refusal: String, LocalizedError, CustomLocalizedStringResourceConvertible {
     private static var memory: AnyCancellable?
     /// The playing sound, or the last one that played.
     static var sound: String { tracker.playing ?? UserDefaults.standard.string(forKey:"sleepSound") ?? "Noise" }
-    static var soundName: String { sound == "Noise" ? "White noise" : sound }
+    static var soundName: String { SleepSound.named(sound).name }
     private static var wantsAudio: Bool { UserDefaults.standard.bool(forKey:"sleepAudio") }
     private static var inBackground: Bool { UIApplication.shared.applicationState == .background }
     static var needsScreen: Bool { tracker.current == nil && store.locked == nil && wantsAudio && inBackground }

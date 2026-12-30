@@ -3,8 +3,10 @@ import Charts
 import WakeCore
 
 extension AlarmStore {
-    /// Finished alarms for the wake-up score. Empty until the alarm history provides them, and the score then shows no record.
-    var wakeInputs: [WakeInput] { [] }
+    /// Finished alarms for the wake-up score.
+    var wakeInputs: [WakeInput] {
+        (data.wakes ?? []).compactMap { w in w.finished.map { WakeInput(scheduled:w.scheduled,ended:$0,rings:w.snoozes+1,usedMission:w.mission) } }
+    }
 }
 extension Feeling {
     var name: String {

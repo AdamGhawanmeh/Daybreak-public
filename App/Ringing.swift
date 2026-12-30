@@ -111,8 +111,8 @@ import WakeCore
         let device = UIDevice.current
         let unfinished = store.locked.map { $0.mission != .none } ?? false
         var due = unfinished ? 0 : store.data.alarms.compactMap { $0.nextMoment(after:now) }.min()?.timeIntervalSince(now)
-        // Movement is only measured while the app runs.
-        if sleep.feelsMovement { due = min(due ?? .infinity,3600) }
+        // Movement is only measured while the app runs, and a microphone that went silent can only come back in it.
+        if sleep.feelsMovement || sleep.listens { due = min(due ?? .infinity,3600) }
         return KeepAlivePolicy().decide(remaining:UIApplication.shared.backgroundTimeRemaining,playing:ringer.isPlaying || sleep.usesAudio,untilDue:due,
             battery:device.batteryLevel < 0 ? nil : Double(device.batteryLevel),charging:device.batteryState == .charging || device.batteryState == .full)
     }

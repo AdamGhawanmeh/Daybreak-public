@@ -23,7 +23,7 @@ targets:
         UIBackgroundModes: [audio]
         NSAlarmKitUsageDescription: Schedule alarms and retry alerts when challenges are pending.
         NSSpeechRecognitionUsageDescription: Recognize spoken challenge words on this device.
-        NSMicrophoneUsageDescription: Hear spoken mission words, record your own alarm sound and optional sleep audio. Everything stays on this iPhone.
+        NSMicrophoneUsageDescription: Hear spoken mission words, record your own alarm sound and, if you turn it on, listen for snoring. Everything stays on this iPhone.
         NSCameraUsageDescription: Capture challenges for verification on this phone.
         NSMotionUsageDescription: Detect steps and movements for challenges and optional sleep tracking.
         NSLocationWhenInUseUsageDescription: Find the weather for your approximate location when you choose to add it.
