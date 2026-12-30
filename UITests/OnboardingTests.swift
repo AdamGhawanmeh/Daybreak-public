@@ -19,6 +19,7 @@ final class OnboardingTests: XCTestCase {
 
     func testFirstAlarm() {
         app.launch()
+        app.launchEnvironment = [:] // Later launches keep what was made.
         expect("Welcome to Daybreak"); next.tap()
         expect("Get up by doing"); next.tap()
         expect("Yours alone"); next.tap()
