@@ -43,7 +43,16 @@ struct Session: Identifiable, Codable {
     var levels: [Int]?
     /// Seconds of movement in each minute, 0...60.
     var movement: [Int]?
+    /// Since 0.7: background, seconds of snoring and loudest snore of each minute. See SoundMeter.
+    var floors: [Int]?
+    var snoring: [Int]?
+    var loudness: [Int]?
+    var clips: [SnoreClip]?
+    /// The app was closed during the night.
+    var recovered: Bool?
+    var soundIssue: SoundIssue?
 }
+enum SoundIssue: String, Codable { case denied, unavailable, storage }
 struct Ledger: Codable {
     var alarms: [Occurrence] = []
     /// Unused since 0.5. Still written so that 0.4 can read this database.
@@ -51,6 +60,12 @@ struct Ledger: Codable {
     var history: [String] = []
     var sleep: [Session] = []
     var escapeMonth = "", escapes = 0
+    /// Newest first. Nil until the first alarm rings in 0.7.
+    var wakes: [WakeRecord]?
+    /// Call inside the update that ends or moves `a`, with `a` as it was before.
+    mutating func record(_ a: Occurrence,_ outcome: WakeRecord.Outcome,at now: Date = Date()) {
+        wakes = WakeHistory.recording(a,outcome,at:now,in:wakes ?? [])
+    }
 }
 enum Problem: String, LocalizedError {
     case database = "Cannot access alarm storage. Check free space."
