@@ -4,7 +4,7 @@ import XCTest
 final class LockTests: XCTestCase {
     let app = XCUIApplication()
     let springboard = XCUIApplication(bundleIdentifier:"com.apple.springboard")
-    override func setUp() { continueAfterFailure = false; app.launchArguments = ["-missionLimit","50"] }
+    override func setUp() { continueAfterFailure = false; app.launchArguments = ["-missionLimit","50"]; app.launchEnvironment["DAYBREAK_FRESH"] = "1" }
 
     private func capture(_ name: String) {
         let shot = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
@@ -196,7 +196,9 @@ final class LockTests: XCTestCase {
         XCTAssertTrue(app.buttons["Preview"].waitForExistence(timeout:5))
         capture("memory-settings")
         app.buttons["Preview"].tap()
-        XCTAssertTrue(app.staticTexts["Memorize the squares"].waitForExistence(timeout:5))
+        // The easiest board is shown for one second, which a slow simulator can miss.
+        let board = NSPredicate(format:"label == 'Memorize the squares' OR label ENDSWITH ' left'")
+        XCTAssertTrue(app.staticTexts.matching(board).firstMatch.waitForExistence(timeout:5))
         app.buttons["Close"].firstMatch.tap()
         app.buttons["Add mission"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Memory"].waitForExistence(timeout:5))
