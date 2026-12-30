@@ -43,7 +43,7 @@ struct Session: Identifiable, Codable {
     var levels: [Int]?
     /// Seconds of movement in each minute, 0...60.
     var movement: [Int]?
-    /// Since 0.7: background, seconds of snoring and loudest snore of each minute. See SoundMeter.
+    /// Background, seconds of snoring and loudest snore of each minute. See SoundMeter.
     var floors: [Int]?
     var snoring: [Int]?
     var loudness: [Int]?
@@ -60,7 +60,7 @@ struct Ledger: Codable {
     var history: [String] = []
     var sleep: [Session] = []
     var escapeMonth = "", escapes = 0
-    /// Newest first. Nil until the first alarm rings in 0.7.
+    /// Newest first. Nil until an alarm is finished or snoozed.
     var wakes: [WakeRecord]?
     /// Call inside the update that ends or moves `a`, with `a` as it was before.
     mutating func record(_ a: Occurrence,_ outcome: WakeRecord.Outcome,at now: Date = Date()) {

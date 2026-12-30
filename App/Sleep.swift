@@ -309,7 +309,7 @@ import WakeCore
         timerChanged()
         let player = player, volume = SleepChoice.level, alone = !recording
         Task {
-            do { try await Offstage.sound { try player.play(url,loops:true,volume:volume,alone:alone) } }
+            do { _ = try await Offstage.sound { try player.play(url,loops:true,volume:volume,alone:alone) } }
             catch {
                 guard playing == key else { return }
                 stopSound()

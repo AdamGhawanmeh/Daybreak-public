@@ -22,7 +22,7 @@ import UserNotifications
         ],intentIdentifiers:[])])
         Task { await adopt(); refresh() }
     }
-    /// Until 0.6 the reminder existed only as a notification request.
+    /// Earlier versions kept the reminder only as a notification request.
     private func adopt() async {
         guard UserDefaults.standard.object(forKey:"bedtimeOn") == nil,
               let old = await center.pendingNotificationRequests().first(where:{ $0.identifier == Self.daily })?.trigger as? UNCalendarNotificationTrigger else { return }

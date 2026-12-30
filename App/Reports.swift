@@ -458,7 +458,7 @@ struct NightDetail: View {
                     if sum.asleep != nil { charts(s,sum) }
                     snoring(s,sum)
                     if let file = s.file {
-                        // Until 0.6 a night could be recorded in full.
+                        // Earlier versions could record a whole night.
                         Button { player.toggle(file) } label: { Label(player.playing == file ? "Stop recording" : "Play full recording",systemImage:player.playing == file ? "stop.fill" : "play.fill") }.buttonStyle(Secondary())
                     }
                     Button("Delete session",role:.destructive) { confirm = true }.buttonStyle(Secondary())
