@@ -116,6 +116,8 @@ final class Database {
     @Published var doing: HabitEntry?
     @Published var message: String?
     @Published var busy = false
+    /// True from a change until iOS was asked what it registered. Nothing is called incomplete before that.
+    @Published private var settling = false
     @Published var registered = Set<UUID>()
     /// Deleted a moment ago. Their alerts are already cancelled, so undoing registers them again.
     @Published private(set) var removed: [Rule] = []
@@ -238,6 +240,8 @@ final class Database {
     private func reload() async {
         guard !isolated else { return }
         Pulse.count("read")
+        let ready = !busy
+        defer { if ready && !busy && settling { settling = false } }
         do {
             let states = try await Offstage.states()
             guard !isolated else { return } // A preview began meanwhile.
@@ -256,7 +260,7 @@ final class Database {
     }
     /// True when an alert that should be registered is not.
     func isIncomplete(_ a: Occurrence, now: Date) -> Bool {
-        guard a.rule.enabled, a.due > now, hasRead || isolated else { return false }
+        guard a.rule.enabled, a.due > now, !settling, hasRead || isolated else { return false }
         return !registered.contains(a.mainAlert(at:now)) || a.signals.contains { $0.date > now && wanted.contains($0.id) && !registered.contains($0.id) }
     }
     /// Makes the system match the ledger: strays go first, then the least important alerts if space is short, then new alerts are
@@ -352,7 +356,7 @@ final class Database {
     }
     func repair() async {
         await serial { [self] in
-            busy = true
+            busy = true; settling = true
             defer { busy = false; refresh() }
             capacity = Roster.ceiling
             do { try await reconcile(asking:true) } catch { message = error.localizedDescription }
@@ -372,7 +376,7 @@ final class Database {
                 message = "This alarm is ringing. Finish it before making changes."
                 return
             }
-            busy = true
+            busy = true; settling = true
             defer { busy = false; refresh(); EveningReminder.plan() }
             let new = next(stored)
             do {
