@@ -183,7 +183,7 @@ struct ReportPage: View {
     private func navigation(_ week: DateInterval) -> some View {
         HStack(spacing:4) {
             step("Previous week","chevron.left",-1)
-            Text(week.start..<week.end.addingTimeInterval(-1),format:.interval.day().month()).font(.subheadline.weight(.semibold)).monospacedDigit()
+            Text("\(week.start.formatted(.dateTime.day().month())) – \(week.end.addingTimeInterval(-1).formatted(.dateTime.day().month()))").font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
             step("Next week","chevron.right",1)
             Spacer()
             Button("Month",systemImage:"calendar") { withAnimation(.smooth(duration:0.25)) { month.toggle() } }
