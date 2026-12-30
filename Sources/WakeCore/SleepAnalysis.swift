@@ -80,6 +80,8 @@ public enum SleepAnalysis {
         guard decibels.isFinite else { return 0 }
         return Int((min(0, max(-100, decibels)) + 100).rounded())
     }
+    /// The room without its disturbances, as `loudness`.
+    public static func background(floors: [Int]) -> Int? { background(floors) }
     static func loudness(level: Int) -> Int { Int((Double(level) * 0.6 + 40).rounded()) }
     /// A value low enough to be the background, but not a single odd minute.
     static func background(_ values: [Int]) -> Int? {

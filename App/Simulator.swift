@@ -29,8 +29,22 @@ extension AlarmStore {
             var levels = (0..<minutes).map { 18 + ($0*7 + back*3) % 9 }
             for i in 0..<(12 + back) { levels[i] = 45 + i % 20 }
             for wake in stride(from:90 + back*11,to:minutes-10,by:105) { for i in 0..<(5 + back % 4) { levels[wake+i] = 44 + (i*11) % 35 } }
-            let movement = levels.enumerated().map { i,level in level > 43 ? 4 + i*7 % 22 : i % 41 == 0 ? 1 : 0 }
-            return Session(start:start,end:start.addingTimeInterval(Double(minutes*60)),levels:back == 5 ? nil : levels,movement:back == 5 ? nil : movement)
+            var movement = levels.enumerated().map { i,level in level > 43 ? 4 + i*7 % 22 : i % 41 == 0 ? 1 : 0 }
+            var snoring = Array(repeating:0,count:minutes), loudness = Array(repeating:-1,count:minutes), floors = Array(repeating:48,count:minutes)
+            if back % 3 != 2 { for i in 150..<(172 + back*4) { levels[i] = 48 + i % 9; snoring[i] = 24; loudness[i] = 66 + (i*5) % 18 } }
+            if back == 1 { for i in 230..<275 { levels[i] = -1; movement[i] = -1; snoring[i] = -1; floors[i] = -1 } }
+            var s = Session(start:start,end:start.addingTimeInterval(Double(minutes*60)))
+            guard back != 5 else { return s }
+            s.levels = levels; s.movement = movement; s.floors = floors; s.snoring = snoring; s.loudness = loudness
+            if back == 0 { s.clips = [(158,-22.0),(166,-34.0)].map { SnoreClip(file:"demo.wav",date:start.addingTimeInterval($0.0*60),decibels:$0.1,confidence:0.9) } }
+            return s
+        }
+        if let sound = Bundle.main.url(forResource:"Surf",withExtension:"wav") { try? FileManager.default.copyItem(at:sound,to:SnoreFiles.url("demo.wav")) }
+        data.wakes = (0..<9).compactMap { back in
+            let day = Calendar.current.date(byAdding:.day,value:-back,to:Calendar.current.startOfDay(for:Date()))!, due = day.addingTimeInterval(7*3600)
+            let snoozes = back % 3 == 1 ? 1 : 0, up = due.addingTimeInterval(Double(180 + back*140 % 900 + snoozes*300))
+            guard up < Date() else { return nil }
+            return WakeRecord(alarm:rows[0].rule.id,title:rows[0].rule.title,scheduled:due,finished:back == 4 ? nil : up,outcome:back == 4 ? .unfinished : .completed,snoozes:snoozes)
         }
         registered = Set(rows.flatMap { $0.signals.map(\.id) })
         return rows[0]
