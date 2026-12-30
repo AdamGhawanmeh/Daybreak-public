@@ -122,6 +122,20 @@ final class LockTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["question"].waitForExistence(timeout:8))
     }
 
+    /// The app once stopped answering now and then as an alarm came due on screen, so a single pass says little.
+    func testRingsOnScreenEveryTime() {
+        for round in 1...5 {
+            app.launchEnvironment["DAYBREAK_SEED"] = "20"
+            app.launch()
+            if round == 1 { allowPrompts(12) }
+            XCTAssertTrue(app.buttons["Start mission"].waitForExistence(timeout:60),"round \(round) shows the ringing screen")
+            Thread.sleep(forTimeInterval:8) // The system alert arrives and is silenced meanwhile.
+            app.buttons["Start mission"].tap()
+            XCTAssertTrue(app.staticTexts["question"].waitForExistence(timeout:10),"round \(round) still answers")
+            app.terminate()
+        }
+    }
+
     /// Yesterday was never finished. Today must ring anyway, without the app, and replace it.
     func testUnfinishedDayDoesNotBlockTheNext() {
         app.launchEnvironment["DAYBREAK_SEED"] = "40"
