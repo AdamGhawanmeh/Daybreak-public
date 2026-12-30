@@ -61,7 +61,7 @@ enum Offstage {
                 self.loudness = volume
                 self.busy = false
                 self.pump()
-                if before != (self.isPlaying,self.isCovering) { Conductor.shared.beat() }
+                if before != (self.isPlaying,self.isCovering) { Conductor.shared.beatSoon() }
             }
         }
     }

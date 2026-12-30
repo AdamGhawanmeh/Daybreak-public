@@ -21,6 +21,7 @@ import WakeCore
     private var timer: Timer?
     private var renewing = false
     private var started = false
+    private var soon = false
     private var store: AlarmStore { .shared }
     private var sleep: SleepTracker { .shared }
     private var attention: Watcher { .shared }
@@ -29,6 +30,7 @@ import WakeCore
     func start() {
         guard !started else { return }
         started = true
+        Pulse.start()
         UIDevice.current.isBatteryMonitoringEnabled = true
         let center = NotificationCenter.default
         center.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { _ in
@@ -68,7 +70,14 @@ import WakeCore
             if id != .invalid { app.endBackgroundTask(id); id = .invalid }
         }
     }
+    /// For answers from the audio system, which can come in quick succession.
+    func beatSoon() {
+        guard !soon else { return }
+        soon = true
+        Task { try? await Task.sleep(for:.milliseconds(100)); soon = false; beat() }
+    }
     func beat() {
+        Pulse.count("beat")
         now = Date()
         store.tick(now)
         // A mission that is left alone rings again. Time away from the app counts from the return.

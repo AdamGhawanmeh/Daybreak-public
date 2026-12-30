@@ -117,6 +117,7 @@ final class Database {
     private var db: Database?
     private var tail: Task<Void,Never>?
     private var reading = false, readAgain = false
+    private var silencing = false
     /// False until the system's alerts were read once, so nothing is called missing too early.
     private var hasRead = false
     var current: Occurrence? { data.alarms.first { $0.id == active } }
@@ -197,18 +198,23 @@ final class Database {
         let next = data.alarms.filter { $0.phase(at:now) != .scheduled }.min { $0.due < $1.due }?.id
         if active != next { active = next }
     }
-    /// Reads the system's alerts soon. Repeated calls while a read is under way are answered by one more.
+    /// Reads the system's alerts soon. Calls during a read, or shortly after it, share the next one: AlarmKit reports a change
+    /// for much of what the app does while an alarm rings, and answering each report at once would leave no time to draw.
     func refresh() {
         guard !reading else { readAgain = true; return }
         reading = true
         Task {
-            await reload()
+            repeat {
+                readAgain = false
+                await reload()
+                try? await Task.sleep(for:.milliseconds(300))
+            } while readAgain
             reading = false
-            if readAgain { readAgain = false; refresh() }
         }
     }
     private func reload() async {
         guard !isolated else { return }
+        Pulse.count("read")
         do {
             let states = try await Offstage.states()
             let ids = Set(states.keys), sounding = Set(states.filter { $0.value == .alerting }.keys)
@@ -482,9 +488,13 @@ extension AlarmStore {
     }
     /// The in-app ringer is audible, so the system alert for the same alarm can end.
     func silenceSystemAlert(_ a: Occurrence) {
+        guard !silencing else { return }
+        silencing = true
         let ids = a.alertIDs.intersection(alerting)
+        Pulse.count("silence")
         Task {
             for id in ids { await Offstage.end(id,sounding:true) }
+            silencing = false
             refresh()
         }
     }
