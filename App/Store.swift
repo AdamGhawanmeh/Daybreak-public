@@ -352,16 +352,16 @@ final class Database {
             data.alarms.forEach(promptCheck)
         }
     }
-    /// `resolving` marks the exits a ringing alarm allows: completion, escape and snooze.
+    /// `resolving` or an `outcome` marks the exits a ringing alarm allows. An outcome also goes into the wake-up history.
     func replace(_ old: Occurrence?, with new: Occurrence?, event: String) async {
         await replace(old,event:event) { _ in new }
     }
     /// `next` receives the stored alarm, which can be newer than the copy a view holds.
-    private func replace(_ old: Occurrence?, event: String, outcome: WakeRecord.Outcome? = nil, next: @escaping (Occurrence?)->Occurrence?) async {
+    private func replace(_ old: Occurrence?, event: String, resolving: Bool = false, outcome: WakeRecord.Outcome? = nil, next: @escaping (Occurrence?)->Occurrence?) async {
         await serial { [self] in
             let stored = old.flatMap { o in data.alarms.first { $0.id == o.id } }
             if old != nil && stored == nil { return }
-            if outcome == nil, let stored, stored.phase(at:Date()).isLocked {
+            if !resolving, outcome == nil, let stored, stored.phase(at:Date()).isLocked {
                 message = "This alarm is ringing. Finish it before making changes."
                 return
             }
