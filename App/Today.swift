@@ -83,7 +83,7 @@ struct TodayView: View {
             VStack(alignment:.leading,spacing:10) {
                 Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.subheadline.bold()).foregroundStyle(.secondary)
                 Text(4..<12 ~= hour ? "Good morning" : 12..<18 ~= hour ? "Good afternoon" : "Good evening").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader).padding(.bottom,4)
-                if let check = store.data.alarms.compactMap(\.checkAt).filter({ $0 > now }).min() {
+                if let check = store.data.alarms.compactMap(\.checkAt).filter({ $0 > Date() }).min() {
                     HStack(spacing:12) {
                         Image(systemName:"bell.badge.fill").font(.title3).foregroundStyle(Color.sky)
                         VStack(alignment:.leading,spacing:2) {

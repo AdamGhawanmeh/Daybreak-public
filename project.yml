@@ -26,6 +26,8 @@ targets:
         NSMicrophoneUsageDescription: Record optional sleep audio locally.
         NSCameraUsageDescription: Capture challenges for verification on this phone.
         NSMotionUsageDescription: Detect steps and movements for challenges and optional sleep tracking.
+        NSLocationWhenInUseUsageDescription: Find the weather for your approximate location when you choose to add it.
+        NSLocationDefaultAccuracyReduced: true
         NSSupportsLiveActivities: true
         CFBundleURLTypes:
           - CFBundleURLSchemes: [daybreak]
@@ -43,6 +45,7 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Record a sleep session locally when requested.
         INFOPLIST_KEY_NSCameraUsageDescription: Verify photos and barcodes for wake-up challenges.
         INFOPLIST_KEY_NSMotionUsageDescription: Detect steps and movements for challenges and optional sleep tracking.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Find the weather for your approximate location when you choose to add it.
         INFOPLIST_KEY_NSUserNotificationsUsageDescription: Show wake checks and bedtime reminders.
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
   DaybreakUITests:
