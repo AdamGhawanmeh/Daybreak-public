@@ -1,7 +1,7 @@
 import Foundation
 
 /// One finished alarm as plain values, so the score does not depend on how history is stored.
-public struct WakeRecord: Equatable, Sendable {
+public struct WakeInput: Equatable, Sendable {
     /// When it rang first.
     public var scheduled: Date
     /// When it was finally over, after snoozes, missions and checks.
@@ -14,7 +14,7 @@ public struct WakeRecord: Equatable, Sendable {
 }
 
 /// All morning alarms of one day, taken together.
-public struct WakeDay: Equatable, Sendable {
+public struct ScoredMorning: Equatable, Sendable {
     /// Start of the day.
     public var day: Date
     public var first: Date, last: Date
@@ -27,10 +27,10 @@ public struct WakeDay: Equatable, Sendable {
 
     public static let morning = 5...11
     /// Alarms at other hours are naps, reminders or night shifts and say nothing about getting up. Oldest day first.
-    public static func mornings(_ records: [WakeRecord], calendar: Calendar = .current) -> [WakeDay] {
+    public static func mornings(_ records: [WakeInput], calendar: Calendar = .current) -> [ScoredMorning] {
         let days = Dictionary(grouping: records.filter { morning.contains(calendar.component(.hour, from: $0.scheduled)) }) { calendar.startOfDay(for: $0.scheduled) }
         return days.map { day, list in
-            WakeDay(day: day, first: list.map(\.scheduled).min()!, last: list.map { max($0.ended, $0.scheduled) }.max()!,
+            ScoredMorning(day: day, first: list.map(\.scheduled).min()!, last: list.map { max($0.ended, $0.scheduled) }.max()!,
                     rings: list.map { max(1, $0.rings) }.reduce(0, +), usedMission: list.contains(where: \.usedMission))
         }.sorted { $0.day < $1.day }
     }
@@ -83,7 +83,7 @@ public struct WakeScore: Equatable, Sendable {
         return presence * exp(-0.4 * max(0, deviation) / 60)
     }
     /// Mean distance from the average clock time in minutes, for the first alarm and the end of the last one together.
-    static func deviation(_ days: [WakeDay], _ calendar: Calendar) -> Double {
+    static func deviation(_ days: [ScoredMorning], _ calendar: Calendar) -> Double {
         guard !days.isEmpty else { return 0 }
         func spread(_ hours: [Double]) -> Double {
             let mean = hours.reduce(0, +) / Double(hours.count)
@@ -92,7 +92,7 @@ public struct WakeScore: Equatable, Sendable {
         return (spread(days.map { $0.hour($0.first, calendar) }) + spread(days.map { $0.hour($0.last, calendar) })) / 2
     }
     /// The score of the morning of `date`, or nil without a morning alarm. Regularity looks at the seven days that end with it.
-    public static func score(on date: Date, days: [WakeDay], installed: Date, calendar: Calendar = .current) -> WakeScore? {
+    public static func score(on date: Date, days: [ScoredMorning], installed: Date, calendar: Calendar = .current) -> WakeScore? {
         let today = calendar.startOfDay(for: date)
         guard let day = days.first(where: { $0.day == today }), let from = calendar.date(byAdding: .day, value: -6, to: today) else { return nil }
         let week = days.filter { $0.day >= from && $0.day <= today }

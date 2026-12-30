@@ -5,11 +5,11 @@ final class WakeScoreTests: XCTestCase {
     var utc: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 0)!; return c }
     /// 2024-01-01 is day 0.
     func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date { Date(timeIntervalSince1970: 1704067200 + Double(day * 86400 + hour * 3600 + minute * 60)) }
-    func record(_ day: Int, _ hour: Int, _ minute: Int = 0, spent: Int = 0, rings: Int = 1, mission: Bool = false) -> WakeRecord {
-        WakeRecord(scheduled: at(day, hour, minute), ended: at(day, hour, minute + spent), rings: rings, usedMission: mission)
+    func record(_ day: Int, _ hour: Int, _ minute: Int = 0, spent: Int = 0, rings: Int = 1, mission: Bool = false) -> WakeInput {
+        WakeInput(scheduled: at(day, hour, minute), ended: at(day, hour, minute + spent), rings: rings, usedMission: mission)
     }
-    func score(_ records: [WakeRecord], on day: Int, installed: Int = 0) -> WakeScore? {
-        WakeScore.score(on: at(day, 20), days: WakeDay.mornings(records, calendar: utc), installed: at(installed, 9), calendar: utc)
+    func score(_ records: [WakeInput], on day: Int, installed: Int = 0) -> WakeScore? {
+        WakeScore.score(on: at(day, 20), days: ScoredMorning.mornings(records, calendar: utc), installed: at(installed, 9), calendar: utc)
     }
 
     func testPartsAtTheirBoundaries() {
@@ -35,11 +35,11 @@ final class WakeScoreTests: XCTestCase {
         XCTAssertEqual(WakeScore(time: 1, rings: 0, early: 1, regularity: 1).efficiency, 70)
     }
     func testMorningsRunFromFiveToElevenAndMerge() {
-        XCTAssertEqual(WakeDay.mornings([record(0, 4, 59), record(1, 5), record(2, 11, 59), record(3, 12)], calendar: utc).map(\.day), [at(1, 0), at(2, 0)])
-        let day = WakeDay.mornings([record(0, 7, 30, spent: 5, rings: 2, mission: true), record(0, 7, spent: 3), record(0, 13, spent: 50)], calendar: utc)
-        XCTAssertEqual(day, [WakeDay(day: at(0, 0), first: at(0, 7), last: at(0, 7, 35), rings: 3, usedMission: true)])
+        XCTAssertEqual(ScoredMorning.mornings([record(0, 4, 59), record(1, 5), record(2, 11, 59), record(3, 12)], calendar: utc).map(\.day), [at(1, 0), at(2, 0)])
+        let day = ScoredMorning.mornings([record(0, 7, 30, spent: 5, rings: 2, mission: true), record(0, 7, spent: 3), record(0, 13, spent: 50)], calendar: utc)
+        XCTAssertEqual(day, [ScoredMorning(day: at(0, 0), first: at(0, 7), last: at(0, 7, 35), rings: 3, usedMission: true)])
         XCTAssertEqual(day[0].minutesSpent, 35)
-        let broken = WakeDay.mornings([WakeRecord(scheduled: at(0, 7), ended: at(0, 6), rings: 0)], calendar: utc)[0]
+        let broken = ScoredMorning.mornings([WakeInput(scheduled: at(0, 7), ended: at(0, 6), rings: 0)], calendar: utc)[0]
         XCTAssertEqual(broken.minutesSpent, 0); XCTAssertEqual(broken.rings, 1)
     }
     func testScoreOfADay() throws {

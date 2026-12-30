@@ -4,7 +4,7 @@ import WakeCore
 
 extension AlarmStore {
     /// Finished alarms for the wake-up score. Empty until the alarm history provides them, and the score then shows no record.
-    var wakeRecords: [WakeRecord] { [] }
+    var wakeInputs: [WakeInput] { [] }
 }
 extension Feeling {
     var name: String {
@@ -47,11 +47,11 @@ extension WakeGrade {
 
 /// What is known about one morning.
 struct MorningSummary {
-    var wake: WakeScore?, day: WakeDay?
+    var wake: WakeScore?, day: ScoredMorning?
     /// Time in bed after settling, and the settling time where a sensor measured it.
     var asleep: TimeInterval?, inBed: TimeInterval?, settling: Int?
     @MainActor init(_ store: AlarmStore,on now: Date) {
-        let calendar = Calendar.current, days = WakeDay.mornings(store.wakeRecords)
+        let calendar = Calendar.current, days = ScoredMorning.mornings(store.wakeInputs)
         day = days.first { calendar.isDate($0.day,inSameDayAs:now) }
         wake = WakeScore.score(on:now,days:days,installed:Self.firstOpened)
         let nights = store.data.sleep.filter { $0.end.map { calendar.isDate($0,inSameDayAs:now) } ?? false }.sorted { $0.start < $1.start }
@@ -302,7 +302,7 @@ struct ScorePage: View {
             .toolbar { Button("Close") { dismiss() } }
         }
     }
-    @ViewBuilder private func result(_ wake: WakeScore,_ day: WakeDay) -> some View {
+    @ViewBuilder private func result(_ wake: WakeScore,_ day: ScoredMorning) -> some View {
         let grade = WakeGrade(wake.points)
         VStack(spacing:2) {
             Text("\(wake.points)").font(.system(size:72,weight:.bold,design:.rounded)).monospacedDigit()

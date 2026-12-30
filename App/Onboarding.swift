@@ -84,7 +84,8 @@ private enum Access: CaseIterable {
         case .speech: return "Checks which word you said."
         }
     }
-    @MainActor func state() async -> State {
+    // Both run off the main thread, because answers from the system can take a while.
+    func state() async -> State {
         switch self {
         case .alarms:
             let now = AlarmManager.shared.authorizationState
@@ -103,7 +104,7 @@ private enum Access: CaseIterable {
             return now == .notDetermined ? .open : now == .authorized ? .allowed : .denied
         }
     }
-    @MainActor func ask() async {
+    func ask() async {
         switch self {
         case .alarms: _ = try? await AlarmManager.shared.requestAuthorization()
         case .notifications: _ = try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound])
