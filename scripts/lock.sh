@@ -18,8 +18,16 @@ pulse() { ls -t "$HOME/Library/Developer/CoreSimulator/Devices/$id/data/Containe
     { echo "$now lag=$lag"; uptime; ps -Ao pcpu,comm -r | head -8; } >> build/samples/load.txt
     pid=$(pgrep -nf 'Daybreak.app/Daybreak( |$)') && sample "$pid" 1 -file "build/samples/$now.txt" >/dev/null 2>&1
   done ) & watcher=$!
-xcodebuild test -project Daybreak.xcodeproj -scheme Daybreak -configuration Release -derivedDataPath build/dd -destination "id=$id" \
-  -parallel-testing-enabled NO -resultBundlePath build/lock.xcresult CODE_SIGNING_ALLOWED=NO ${only[@]+"${only[@]}"}
+test=(-project Daybreak.xcodeproj -scheme Daybreak -configuration Release -derivedDataPath build/dd -destination "id=$id" CODE_SIGNING_ALLOWED=NO)
+xcodebuild build-for-testing -quiet "${test[@]}" || { kill "$watcher"; exit 65; }
+# A simulator that has just started keeps the runner so busy that the app waits many seconds for the disk.
+xcrun simctl bootstatus "$id" -b >/dev/null
+for _ in $(seq 24); do
+  load=$(sysctl -n vm.loadavg | awk '{print int($2)}'); echo "Load $load"
+  [ "$load" -le 15 ] && break
+  sleep 10
+done
+xcodebuild test-without-building "${test[@]}" -parallel-testing-enabled NO -resultBundlePath build/lock.xcresult ${only[@]+"${only[@]}"}
 status=$?
 kill "$watcher" 2>/dev/null
 xcrun xcresulttool export attachments --path build/lock.xcresult --output-path build/lock

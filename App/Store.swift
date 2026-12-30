@@ -198,8 +198,7 @@ final class Database {
         let next = data.alarms.filter { $0.phase(at:now) != .scheduled }.min { $0.due < $1.due }?.id
         if active != next { active = next }
     }
-    /// Reads the system's alerts soon. Calls during a read, or shortly after it, share the next one: AlarmKit reports a change
-    /// for much of what the app does while an alarm rings, and answering each report at once would leave no time to draw.
+    /// Reads the system's alerts soon. Calls during a read, or shortly after it, share the next one.
     func refresh() {
         guard !reading else { readAgain = true; return }
         reading = true
