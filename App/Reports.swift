@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import Charts
+import UniformTypeIdentifiers
 import WakeCore
 
 extension Color {
@@ -168,7 +169,10 @@ struct ReportPage: View {
                     if month { MonthGrid(marked:marked,selected:week) { day = $0 }.card(12) }
                     switch part {
                     case .sleep: SleepWeek(week:week,sessions:store.data.sleep).id(week.start)
-                    case .wake: WakeWeek(week:week,records:store.data.wakes ?? []).id(week.start); log
+                    case .wake:
+                        WakeWeek(week:week,records:store.data.wakes ?? []).id(week.start)
+                        MonthCard(date:day,records:store.data.wakes ?? [])
+                        log
                     }
                 }.padding(.horizontal,16).padding(.bottom,24)
             }.background(Color.night).navigationTitle("Report")
@@ -400,6 +404,121 @@ struct WakeWeek: View {
         guard let day = days.first(where:{ $0.day == date }) else { return "\(name) · No alarm" }
         let up = day.up.map { "up \($0.formatted(date:.omitted,time:.shortened))" } ?? "not finished"
         return "\(name) · \(day.first.formatted(date:.omitted,time:.shortened)), \(up)"
+    }
+}
+
+// MARK: Month
+extension WakeMonth.Kind {
+    var name: String {
+        switch self {
+        case .early: return "Up with the sun"
+        case .varied: return "Different every day"
+        case .steady: return "Like clockwork"
+        case .missions: return "Mission regular"
+        case .slow: return "Slow riser"
+        case .plain: return "Finding a rhythm"
+        }
+    }
+    var note: String {
+        switch self {
+        case .early: return "You were up by 6:00 on at least four days."
+        case .varied: return "You got up on many days, some of them half an hour or more from your average."
+        case .steady: return "You got up on many days, always within half an hour of your average."
+        case .missions: return "You solved at least ten missions."
+        case .slow: return "It took 20 minutes or more on average to get up."
+        case .plain: return "More mornings will show a pattern."
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .early: return "sunrise.fill"
+        case .varied: return "shuffle"
+        case .steady: return "metronome.fill"
+        case .missions: return "checkmark.seal.fill"
+        case .slow: return "bed.double.fill"
+        case .plain: return "sun.horizon.fill"
+        }
+    }
+}
+struct MonthCard: View {
+    let date: Date
+    let records: [WakeRecord]
+    @Environment(\.displayScale) private var scale
+    var body: some View {
+        let month = WakeMonth(records,containing:date)
+        let before = Calendar.current.date(byAdding:.month,value:-1,to:date).map { WakeMonth(records,containing:$0) }
+        let start = Calendar.current.dateInterval(of:.month,for:date)?.start ?? date
+        SectionTitle(start.formatted(.dateTime.month(.wide).year()))
+        if month.finished == 0 { NoteCard("No finished alarms this month.") }
+        else {
+            let summary = MonthSummary(start:start,month:month,before:before?.average)
+            summary.card()
+            // Drawn only when it is shared.
+            ShareLink(item:MonthPicture(summary:summary,scale:scale),preview:SharePreview("My month of mornings")) {
+                Label("Share this month",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity)
+            }.buttonStyle(Secondary())
+        }
+    }
+}
+struct MonthPicture: Transferable {
+    let summary: MonthSummary
+    let scale: CGFloat
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType:.png) { picture in
+            try await MainActor.run {
+                let renderer = ImageRenderer(content:picture.summary.padding(24).frame(width:360).background(Color.night).environment(\.colorScheme,.dark))
+                renderer.scale = picture.scale
+                guard let data = renderer.uiImage?.pngData() else { throw CocoaError(.fileWriteUnknown) }
+                return data
+            }
+        }
+    }
+}
+struct MonthSummary: View {
+    let start: Date
+    let month: WakeMonth
+    let before: Int?
+    var body: some View {
+        let calendar = Calendar.current, count = calendar.range(of:.day,in:.month,for:start)?.count ?? 30
+        let offset = (calendar.component(.weekday,from:start) - calendar.firstWeekday + 7) % 7
+        VStack(alignment:.leading,spacing:14) {
+            HStack(spacing:12) {
+                Image(systemName:month.kind.symbol).font(.title2).foregroundStyle(.yellow).frame(width:44,height:44).background(.white.opacity(0.08),in:Circle())
+                VStack(alignment:.leading,spacing:2) {
+                    Text(month.kind.name).font(.headline)
+                    Text(month.kind.note).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }
+            }.accessibilityElement(children:.combine)
+            HStack(alignment:.top,spacing:12) {
+                figure("Got up at",month.average.map(clock) ?? "–",comparison)
+                figure("Alarms finished","\(month.finished)",month.missions == 1 ? "1 with a mission" : "\(month.missions) with a mission")
+            }
+            VStack(spacing:4) {
+                ForEach(0..<(offset + count + 6)/7,id:\.self) { row in
+                    HStack(spacing:4) {
+                        ForEach(0..<7,id:\.self) { column in
+                            let day = row*7 + column - offset + 1
+                            Text(day >= 1 && day <= count ? "\(day)" : "").font(.caption2.weight(.medium)).monospacedDigit()
+                                .foregroundStyle(month.up[day] == nil ? Color.secondary : .white)
+                                .frame(maxWidth:.infinity,minHeight:26)
+                                .background(day >= 1 && day <= count && month.up[day] != nil ? Color.quiet.opacity(0.6) : .clear,in:RoundedRectangle(cornerRadius:7,style:.continuous))
+                        }
+                    }
+                }
+            }.accessibilityElement(children:.ignore).accessibilityLabel("Got up with an alarm on \(month.up.count) of \(count) days")
+        }.foregroundStyle(.white)
+    }
+    private var comparison: String {
+        guard let now = month.average, let before else { return "Average" }
+        let change = now - before
+        return change == 0 ? "Same as the month before" : "\(span(minutes:abs(change))) \(change < 0 ? "earlier" : "later") than the month before"
+    }
+    private func figure(_ title: String,_ value: String,_ note: String) -> some View {
+        VStack(alignment:.leading,spacing:2) {
+            Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text(value).font(.title3.bold()).monospacedDigit()
+            Text(note).font(.caption2).foregroundStyle(.secondary)
+        }.frame(maxWidth:.infinity,alignment:.leading).accessibilityElement(children:.combine)
     }
 }
 
