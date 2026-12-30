@@ -357,7 +357,7 @@ struct OnboardingView: View {
     private func create() {
         guard !saving, let date = draft.rule.next(after:Date()) else { return }
         saving = true
-        Habits.keep(draft.rule)
+        LastUsed.keep(draft.rule)
         Task {
             await store.replace(nil,with:Occurrence(draft.rule,at:date),event:"Created")
             saving = false

@@ -28,12 +28,14 @@ Status: `[x]` finished and checked by CI, `[~]` written but not yet checked, `[ 
 - [ ] Names for saved barcodes
 - [ ] Alarm history for reports (comes with 0.8)
 
-## 0.8 Sleep, morning and widgets (`v0.8`)
+## 0.8 Sleep, morning, habits and widgets (`v0.8`)
 - [~] Widgets, controls, Live Activity, shortcuts
+- [~] Today: weather (opt-in), feeling check, wake-up score, quotes
+- [~] Onboarding
+- [~] Habit alarms with goals, times, a mission and a calendar
 - [ ] Sleep phases, snoring, sleep score, sounds with timer, bedtime reminder
-- [ ] Today: weather (opt-in), feeling check, wake-up score, quotes
-- [ ] Onboarding
-- [ ] Habit alarms
+- [ ] Alarm history feeding the wake-up score and reports, monthly report
+- [ ] Wake-up check extras: snooze from the bedtime reminder, weather notification after getting up
 
 ## Needs an iPhone
 - [ ] Alarm with the phone locked, in silent mode and in a Focus

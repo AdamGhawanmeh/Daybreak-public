@@ -51,6 +51,9 @@ struct Ledger: Codable {
     var history: [String] = []
     var sleep: [Session] = []
     var escapeMonth = "", escapes = 0
+    /// Nil until the first habit is made.
+    var habits: [Habit]?
+    var habitEntries: [HabitEntry]?
 }
 enum Problem: String, LocalizedError {
     case database = "Cannot access alarm storage. Check free space."
@@ -94,6 +97,8 @@ final class Database {
     @Published var data = Ledger()
     @Published var active: UUID?
     @Published var completed = false
+    /// The habit whose alarm was just ended and that is being done now.
+    @Published var doing: HabitEntry?
     @Published var message: String?
     @Published var busy = false
     @Published var registered = Set<UUID>()
@@ -374,7 +379,11 @@ final class Database {
             let now = Date()
             return (escaped ? nil : stored?.followup(now:now)) ?? stored?.concluded(at:now)
         }
-        if active == nil && !data.alarms.contains(where:{$0.id == a.id}) { completed = true }
+        guard active == nil && !data.alarms.contains(where:{$0.id == a.id}) else { return }
+        guard let habit = a.rule.habit, !a.checking else { completed = true; return }
+        let entry = HabitEntry(habit:habit,scheduled:a.due,state:escaped ? .gaveUp : .started)
+        do { try update { $0.habitEntries = [entry] + ($0.habitEntries ?? []) } } catch { message = error.localizedDescription; return }
+        if !escaped { doing = entry }
     }
     func snooze(_ a: Occurrence) async {
         guard a.snoozed(now:Date()) != nil else { return }

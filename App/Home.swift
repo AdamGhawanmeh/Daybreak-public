@@ -49,7 +49,7 @@ struct ClockText: View {
 }
 
 enum Route: Identifiable {
-    case add, edit(Occurrence), quick, timed(Int), preview(Occurrence)
+    case add, edit(Occurrence), quick, timed(Int), preview(Occurrence), newHabit, habit(Habit)
     var id: String {
         switch self {
         case .add: return "add"
@@ -57,6 +57,8 @@ enum Route: Identifiable {
         case .quick: return "quick"
         case .timed(let minutes): return "quick\(minutes)"
         case .preview(let a): return "preview"+a.id.uuidString
+        case .newHabit: return "habit"
+        case .habit(let h): return h.id.uuidString
         }
     }
 }
@@ -70,11 +72,12 @@ struct Home: View {
     @State private var expanded = false
     let now: Date
     var alarms: [Occurrence] {
-        store.data.alarms.sorted {
+        store.data.alarms.filter { $0.rule.habit == nil }.sorted {
             if byEnabled && $0.rule.enabled != $1.rule.enabled { return $0.rule.enabled }
             return $0.due < $1.due
         }
     }
+    private var habits: [Habit] { (store.data.habits ?? []).filter { $0.ended == nil } }
     var body: some View {
         VStack(spacing:0) {
             HStack {
@@ -92,7 +95,7 @@ struct Home: View {
                 .accessibilityLabel("Alarm options")
             }.font(.title2).foregroundStyle(.white)
             .padding(.horizontal,20).padding(.top,8)
-            if let a = alarms.filter({$0.rule.enabled}).min(by:{$0.due < $1.due}) {
+            if let a = store.data.alarms.filter({$0.rule.enabled}).min(by:{$0.due < $1.due}) {
                 HStack(spacing:6) {
                     Image(systemName:"alarm.fill").foregroundStyle(Color.dawn)
                     Text(alarms.contains { $0.checking } ? "Wake Up Check is waiting" : "Rings in \(until(a.due,from:Date()))").font(.subheadline.weight(.medium)).accessibilityIdentifier("next")
@@ -101,7 +104,7 @@ struct Home: View {
             } else if !alarms.isEmpty {
                 Text("No alarm is on").font(.subheadline.weight(.medium)).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,2)
             }
-            if alarms.isEmpty {
+            if alarms.isEmpty && habits.isEmpty {
                 Spacer()
                 Image(systemName:"alarm.fill").font(.system(size:82))
                     .foregroundStyle(.white,Color.dawn).rotationEffect(.degrees(-12))
@@ -116,6 +119,10 @@ struct Home: View {
                         ForEach(alarms) { a in
                             AlarmCard(a:a,now:now,route:$route,deleting:$deleting)
                         }
+                        if !habits.isEmpty {
+                            SectionTitle("Habits").frame(maxWidth:.infinity,alignment:.leading).padding(.top,alarms.isEmpty ? 0 : 10)
+                            ForEach(habits) { h in Button { route = .habit(h) } label: { HabitCard(habit:h,now:now) }.buttonStyle(.plain) }
+                        }
                     }.padding(.horizontal,16).padding(.top,14).padding(.bottom,110)
                 }
             }
@@ -125,6 +132,7 @@ struct Home: View {
                 if expanded {
                     Color.black.opacity(0.6).onTapGesture { expanded = false }
                     VStack(alignment:.trailing,spacing:14) {
+                        pill("Habit","checkmark.seal.fill",.newHabit)
                         pill("Quick alarm","timer",.quick)
                         pill("Alarm","alarm.fill",.add)
                     }.padding(.bottom,100).padding(.trailing,22)
@@ -231,7 +239,7 @@ struct Quick: View {
     init(minutes: Int = 0) {
         var rule = Rule()
         rule.quick = true; rule.steps = []; rule.snoozeLimit = 0
-        Habits.apply(to:&rule)
+        LastUsed.apply(to:&rule)
         _rule = State(initialValue:rule); _minutes = State(initialValue:minutes)
     }
     var body: some View {
@@ -261,7 +269,7 @@ struct Quick: View {
                     let date = Date().addingTimeInterval(Double(minutes*60))
                     rule.hour = Calendar.current.component(.hour,from:date)
                     rule.minute = Calendar.current.component(.minute,from:date)
-                    Habits.keep(rule)
+                    LastUsed.keep(rule)
                     let new = Occurrence(rule,at:date)
                     dismiss()
                     Task {await store.replace(nil,with:new,event:"Quick alarm")}

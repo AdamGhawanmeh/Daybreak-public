@@ -3,7 +3,7 @@ import PhotosUI
 import WakeCore
 
 /// The settings a new alarm starts from: whatever was used last, kept apart for normal and quick alarms.
-enum Habits {
+enum LastUsed {
     private struct Kept: Codable { var tone: String?; var volume: Double; var vibrate: Bool; var gentleSeconds: Int; var snoozeMinutes: Int; var snoozeLimit: Int }
     static func apply(to rule: inout Rule) {
         guard let data = UserDefaults.standard.data(forKey:rule.quick ? "lastQuick" : "lastAlarm"), let k = try? JSONDecoder().decode(Kept.self,from:data) else { rule.tone = Tones.standard; return }
@@ -47,7 +47,7 @@ struct Editor: View {
         if old == nil {
             rule.steps = []
             rule.weekdays = Set(1...7)
-            Habits.apply(to:&rule)
+            LastUsed.apply(to:&rule)
             let retry = UserDefaults.standard.integer(forKey:"retryDefault")
             if retry > 0 { rule.retrySeconds = retry }
         }
@@ -129,7 +129,7 @@ struct Editor: View {
         if let problem = r.steps.compactMap(\.issue).first { issue = problem; return }
         let rule = draft
         guard let date = rule.next(after:Date()) else { return }
-        Habits.keep(rule)
+        LastUsed.keep(rule)
         dismiss()
         Task { await store.replace(old,with:Occurrence(rule,at:date),event:"Saved") }
     }

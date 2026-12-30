@@ -22,6 +22,9 @@ public struct Rule: Identifiable, Codable, Equatable, Sendable {
     public var speakTime = false, speakLabel = false
     /// Set for a number of minutes from now. Disappears once it is done.
     public var quick = false
+    /// The habit this alarm belongs to, and what to do when it rings.
+    public var habit: UUID?
+    public var goal = ""
     public var enabled = true
     public init() {}
     public static let unlimited = -1
@@ -51,7 +54,7 @@ public struct Rule: Identifiable, Codable, Equatable, Sendable {
 extension Rule {
     private enum CodingKeys: String, CodingKey {
         case id, title, emoji, hour, minute, weekdays, steps, retrySeconds, retryCount, checkMinutes, snoozeMinutes, snoozeLimit
-        case tone, volume, vibrate, gentleSeconds, backupAfter, speakTime, speakLabel, quick, enabled
+        case tone, volume, vibrate, gentleSeconds, backupAfter, speakTime, speakLabel, quick, habit, goal, enabled
     }
     /// Sound switches until 0.6.
     private enum SoundKeys: String, CodingKey { case crescendo, spoken, backupTone }
@@ -70,6 +73,7 @@ extension Rule {
         snoozeMinutes = try read(.snoozeMinutes, snoozeMinutes); snoozeLimit = try read(.snoozeLimit, 0)
         emoji = try read(.emoji, emoji); tone = try read(.tone, tone)
         volume = try read(.volume, volume); vibrate = try read(.vibrate, vibrate); quick = try read(.quick, quick)
+        habit = try read(.habit, habit); goal = try read(.goal, goal)
         let old = try decoder.container(keyedBy: SoundKeys.self), earlier = !c.contains(.gentleSeconds)
         func had(_ key: SoundKeys) throws -> Bool { try old.decodeIfPresent(Bool.self, forKey: key) ?? false }
         gentleSeconds = try read(.gentleSeconds, earlier && !had(.crescendo) ? 0 : 30)

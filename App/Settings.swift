@@ -12,7 +12,7 @@ import WakeCore
         center.removePendingNotificationRequests(withIdentifiers:names)
         let settings = UserDefaults.standard
         guard settings.bool(forKey:"eveningReminder"), !AlarmStore.shared.isolated else { return }
-        let minutes = settings.object(forKey:"eveningMinutes") as? Int ?? standard, alarms = AlarmStore.shared.data.alarms
+        let minutes = settings.object(forKey:"eveningMinutes") as? Int ?? standard, alarms = AlarmStore.shared.data.alarms.filter { $0.rule.habit == nil }
         for evening in Evenings.without(alarms,minutes:minutes,from:Date(),count:names.count) {
             let content = UNMutableNotificationContent()
             content.title = "No alarm for tomorrow"

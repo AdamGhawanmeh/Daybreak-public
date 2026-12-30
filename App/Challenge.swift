@@ -47,6 +47,7 @@ struct Challenge: View {
                 .symbolEffect(.pulse,options:.repeating,isActive:!still).accessibilityHidden(true)
             ClockText(date:now,size:84).padding(.top,20)
             Text(a.rule.label).font(.title3.weight(.semibold)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top,2)
+            if !a.rule.goal.isEmpty { Text(a.rule.goal).font(.title2.bold()).multilineTextAlignment(.center).padding(.top,14) }
             if a.mission != .none {
                 HStack(spacing:8) {
                     ForEach(Array(a.rule.missions.enumerated()),id:\.offset) { _,m in
@@ -58,7 +59,7 @@ struct Challenge: View {
             Spacer(); Spacer()
             VStack(spacing:10) {
                 if a.mission == .none {
-                    Button(preview ? "Close" : "Dismiss") { if preview { dismiss() } else { Task { await store.finish(a) } } }.buttonStyle(Primary())
+                    Button(preview ? "Close" : a.rule.habit == nil ? "Dismiss" : "Start now") { if preview { dismiss() } else { Task { await store.finish(a) } } }.buttonStyle(Primary())
                 } else {
                     if (a.departures ?? 0) > 0 { unfinished }
                     Button("Start mission") { store.engage(a) }.buttonStyle(Primary())

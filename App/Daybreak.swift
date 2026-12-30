@@ -54,7 +54,7 @@ struct Dashboard: View {
                 Ticking { TodayView(tab:$tab,now:$0.minute) }.tag(2).tabItem{Label("Today",systemImage:"sun.max.fill")}
                 ReportPage().tag(3).tabItem{Label("Report",systemImage:"chart.bar.fill")}
                 SettingsPage().tag(4).tabItem{Label("Settings",systemImage:"gearshape.fill")}
-            }.disabled(store.active != nil || welcoming).accessibilityHidden(store.active != nil || finished || welcoming)
+            }.disabled(store.active != nil || welcoming).accessibilityHidden(store.active != nil || store.doing != nil || finished || welcoming)
             .sheet(item:$route){ item in
                 switch item {
                 case .quick: Quick()
@@ -62,6 +62,8 @@ struct Dashboard: View {
                 case .add: Editor(old:nil)
                 case .edit(let a): Editor(old:a)
                 case .preview(let a): Ticking { Challenge(a:a,now:$0,preview:true) }
+                case .newHabit: HabitEditor(old:nil)
+                case .habit(let h): HabitDetail(id:h.id)
                 }
             }
             if let a = store.current {
@@ -70,6 +72,9 @@ struct Dashboard: View {
             }
             if welcoming && store.active == nil {
                 OnboardingView { Onboarding.close(); welcoming = false }.zIndex(1).accessibilityAddTraits(.isModal).transition(.opacity)
+            }
+            if let entry = store.doing, store.active == nil {
+                HabitProgress(entry:entry).id(entry.id).zIndex(1).accessibilityAddTraits(.isModal).transition(.opacity)
             }
             // Shown after the alarm is already finished, so it cannot hold up the cancellation of its alerts.
             if finished && store.active == nil {
@@ -81,7 +86,7 @@ struct Dashboard: View {
                 .transition(.opacity).accessibilityElement(children:.combine)
             }
         }
-        .animation(.smooth(duration:0.4),value:store.active).animation(.smooth(duration:0.35),value:finished).animation(.smooth(duration:0.35),value:welcoming)
+        .animation(.smooth(duration:0.4),value:store.active).animation(.smooth(duration:0.35),value:finished).animation(.smooth(duration:0.35),value:welcoming).animation(.smooth(duration:0.35),value:store.doing)
         .sensoryFeedback(.success,trigger:finished) { _,now in now }
         .task(id:finished) {
             guard finished else { return }
