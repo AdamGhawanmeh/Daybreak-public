@@ -380,7 +380,11 @@ final class Database {
             return (escaped ? nil : stored?.followup(now:now)) ?? stored?.concluded(at:now)
         }
         guard active == nil && !data.alarms.contains(where:{$0.id == a.id}) else { return }
-        guard let habit = a.rule.habit, !a.checking else { completed = true; return }
+        guard let habit = a.rule.habit, !a.checking else {
+            completed = true
+            if a.rule.habit == nil { WeatherModel.shared.gotUp() }
+            return
+        }
         let entry = HabitEntry(habit:habit,scheduled:a.due,state:escaped ? .gaveUp : .started)
         do { try update { $0.habitEntries = [entry] + ($0.habitEntries ?? []) } } catch { message = error.localizedDescription; return }
         if !escaped { doing = entry }

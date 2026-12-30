@@ -165,6 +165,18 @@ public struct WeatherCache: Codable, Equatable, Sendable {
     }
 }
 
+/// A look at the weather shortly after getting up, once a day and only in the first part of it.
+public enum MorningNote {
+    public static let delay: TimeInterval = 900
+    static let hours = 3...19
+    public static func date(afterAlarmEndedAt now: Date, last: Date?, calendar: Calendar = .current) -> Date? {
+        let date = now.addingTimeInterval(delay)
+        guard hours.contains(calendar.component(.hour, from: date)) else { return nil }
+        if let last, calendar.isDate(last, inSameDayAs: date) { return nil }
+        return date
+    }
+}
+
 public enum TemperatureUnit: Sendable {
     case celsius, fahrenheit
     public func degrees(_ celsius: Double) -> Int { Int((self == .celsius ? celsius : celsius * 9 / 5 + 32).rounded()) }

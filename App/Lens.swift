@@ -129,7 +129,11 @@ struct CodeMission: View {
     let codes: [String]
     let pass: ()->Void
     @StateObject private var lens = Lens()
-    @State private var note = "Scan one of your codes"
+    @State private var note: String
+    init(codes: [String], pass: @escaping ()->Void) {
+        self.codes = codes; self.pass = pass
+        _note = State(initialValue:codes.count == 1 && CodeBook.all[codes[0]] != nil ? "Scan: \(CodeBook.name(codes[0]))" : "Scan one of your codes")
+    }
     var body: some View {
         VStack(spacing:14) {
             Text(note).font(.title3.bold()).multilineTextAlignment(.center).contentTransition(.opacity)

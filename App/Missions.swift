@@ -99,6 +99,16 @@ enum Household {
     static func name(_ label: String) -> String { label.replacingOccurrences(of:"_",with:" ") }
 }
 
+/// Names for scanned codes, shared by all alarms.
+enum CodeBook {
+    private static let key = "codeNames"
+    static var all: [String:String] {
+        get { UserDefaults.standard.dictionary(forKey:key) as? [String:String] ?? [:] }
+        set { UserDefaults.standard.set(newValue,forKey:key) }
+    }
+    static func name(_ code: String) -> String { all[code] ?? code }
+}
+
 struct MissionPicker: View {
     let add: (Step)->Void
     @Environment(\.dismiss) private var dismiss
@@ -142,6 +152,7 @@ struct StepEditor: View {
     @State private var preview: Occurrence?
     @State private var issue: String?
     @State private var scanning = false
+    @State private var names = CodeBook.all
     var body: some View {
         Form {
             VStack(spacing:12) {
@@ -202,11 +213,16 @@ struct StepEditor: View {
     }
     private var codes: some View {
         Section {
-            ForEach(step.codes,id:\.self) { Text($0).font(.callout.monospaced()).lineLimit(1) }.onDelete { step.codes.remove(atOffsets:$0) }
+            ForEach(step.codes,id:\.self) { code in
+                VStack(alignment:.leading,spacing:2) {
+                    TextField("Name, such as toothpaste",text:Binding(get:{ names[code] ?? "" },set:{ names[code] = $0.isEmpty ? nil : String($0.prefix(30)); CodeBook.all = names }))
+                    Text(code).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }.onDelete { step.codes.remove(atOffsets:$0) }
             Button("Scan a code",systemImage:"barcode.viewfinder") { scanning = true }.disabled(!CodeScanner.isAvailable)
             let known = Set(store.data.alarms.flatMap(\.rule.steps).flatMap(\.codes)).subtracting(step.codes).sorted()
             ForEach(known,id:\.self) { code in
-                Button { step.codes.append(code) } label: { Label(code,systemImage:"plus.circle").font(.callout.monospaced()).lineLimit(1) }
+                Button { step.codes.append(code) } label: { Label(CodeBook.name(code),systemImage:"plus.circle").lineLimit(1) }
             }
         } header: { Text("Codes") } footer: {
             Text(CodeScanner.isAvailable ? "Any of these ends the mission. Use something that stays in another room, such as toothpaste." : "Scanning needs a camera.")

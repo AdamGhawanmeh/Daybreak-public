@@ -74,4 +74,15 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(TemperatureUnit.fahrenheit.steps(5), 9); XCTAssertEqual(TemperatureUnit.celsius.steps(-2.5), -3)
         XCTAssertEqual([0, 2, 3, 48, 55, 67, 82, 86, 97, 99, 12, nil].map { Sky(code: $0) }, [.clear, .partlyCloudy, .cloudy, .fog, .drizzle, .sleet, .rain, .snow, .storm, .storm, .unknown, .unknown])
     }
+
+    func testMorningNote() {
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        let midnight = ISO8601DateFormatter().date(from: "2026-07-13T00:00:00Z")!
+        func note(_ hour: Double, last: Date? = nil) -> Date? { MorningNote.date(afterAlarmEndedAt: midnight.addingTimeInterval(hour * 3600), last: last, calendar: utc) }
+        XCTAssertEqual(note(7), midnight.addingTimeInterval(7.25 * 3600))
+        XCTAssertNil(note(2.5)); XCTAssertNotNil(note(2.75), "what counts is when it arrives")
+        XCTAssertNotNil(note(19.7)); XCTAssertNil(note(19.75))
+        XCTAssertNil(note(9, last: midnight.addingTimeInterval(7.25 * 3600)), "once a day")
+        XCTAssertNotNil(note(9, last: midnight.addingTimeInterval(-3600)))
+    }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreLocation
+import UserNotifications
 import WakeCore
 
 /// Weather for one place. Until a place is chosen this class sends nothing and does not touch location services.
@@ -52,7 +53,27 @@ import WakeCore
     func remove() {
         task?.cancel(); locating = false; manager = nil
         loading = false; trouble = nil; forecast = nil; tried = .distantPast
-        keep(nil)
+        keep(nil); writeNote()
+    }
+    // MARK: Note after getting up
+    private static let note = "morning-weather"
+    /// An alarm was finished. Today opens and refreshes the forecast, which rewrites the note with current values.
+    func gotUp(at now: Date = Date()) {
+        let settings = UserDefaults.standard
+        guard settings.bool(forKey:"weatherNote"), cache != nil, let date = MorningNote.date(afterAlarmEndedAt:now,last:settings.object(forKey:"weatherNoteAt") as? Date) else { return }
+        settings.set(date,forKey:"weatherNoteAt")
+        writeNote()
+    }
+    /// Replaces a note that has not appeared yet, or withdraws it when there is no forecast for that day.
+    func writeNote() {
+        let center = UNUserNotificationCenter.current(), settings = UserDefaults.standard
+        center.removePendingNotificationRequests(withIdentifiers:[Self.note])
+        guard settings.bool(forKey:"weatherNote"), let date = settings.object(forKey:"weatherNoteAt") as? Date, date > Date(), let today = forecast?.today(at:date) else { return }
+        let unit = WeatherUnit(rawValue:settings.string(forKey:"weatherUnit") ?? "")?.unit ?? WeatherUnit.automatic.unit
+        let content = UNMutableNotificationContent()
+        content.title = "\(today.sky.name), up to \(unit.text(today.high))"
+        content.body = ["Low \(unit.text(today.low))",today.rainChance.map { "\($0)% chance of rain" },forecast?.changeFromYesterday(at:date).map(unit.comparison)].compactMap { $0 }.joined(separator:" · ")
+        center.add(UNNotificationRequest(identifier:Self.note,content:content,trigger:UNTimeIntervalNotificationTrigger(timeInterval:max(1,date.timeIntervalSinceNow),repeats:false)))
     }
     /// Called while Today is on screen. A failure waits five minutes unless the user asks again.
     func refresh(asked: Bool = false) {
@@ -97,6 +118,7 @@ import WakeCore
                 guard !Task.isCancelled else { return }
                 forecast = next
                 keep(WeatherCache(place:place,fetched:Date(),payload:data))
+                writeNote()
             } catch { problem = Self.reason(error) }
             guard !Task.isCancelled else { return }
             trouble = problem; loading = false

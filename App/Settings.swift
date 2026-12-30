@@ -35,6 +35,8 @@ struct SettingsPage: View {
     @AppStorage("keepVolume") private var keepVolume = true
     @AppStorage("eveningReminder") private var evening = false
     @AppStorage("eveningMinutes") private var eveningMinutes = EveningReminder.standard
+    @AppStorage("weatherNote") private var weatherNote = false
+    @ObservedObject private var weather = WeatherModel.shared
     @Environment(\.scenePhase) private var phase
     @State private var notifications = true
     private var eveningTime: Binding<Date> {
@@ -61,6 +63,11 @@ struct SettingsPage: View {
                     if evening { DatePicker("At",selection:eveningTime,displayedComponents:.hourAndMinute) }
                     if !notifications { Link("Allow notifications in Settings",destination:URL(string:UIApplication.openSettingsURLString)!) }
                 } header: { Text("Evening") } footer: { Text("Only on evenings when no alarm is on for the next 24 hours.") }.listRowBackground(Color.panel)
+                Section {
+                    Toggle("Weather after getting up",isOn:$weatherNote).disabled(weather.cache == nil).onChange(of:weatherNote) { _,on in
+                        Task { if on { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound]) }; weather.writeNote() }
+                    }
+                } header: { Text("Morning") } footer: { Text(weather.cache == nil ? "Add weather on the Today page first. It is off until you choose a place." : "One notification 15 minutes after your first alarm of the day.") }.listRowBackground(Color.panel)
                 Section {
                     NavigationLink("Get the most reliable alarm") { ReliabilityTips() }
                     Toggle("Stay ready in the background",isOn:$keepAlive)
