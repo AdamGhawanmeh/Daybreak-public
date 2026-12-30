@@ -1,0 +1,14 @@
+*.ipa
+*.mobileprovision
+*.p12
+*.pem
+*.cer
+*.key
+.env*
+.build/
+.swiftpm/
+*.xcodeproj/
+build/
+DerivedData/
+.DS_Store
+App/Audio/

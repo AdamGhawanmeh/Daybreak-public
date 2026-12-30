@@ -1,0 +1,60 @@
+name: iOS
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test scheduling, ringing and sleep analysis
+        run: swift test
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [Daybreak, DaybreakWidgets]
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Compile simulator and package unsigned device build
+        run: bash scripts/build.sh ${{ matrix.variant }}
+      - name: Launch simulator smoke test
+        run: bash scripts/smoke.sh ${{ matrix.variant }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.variant }}-unsigned
+          path: |
+            build/*.ipa
+            build/*.sha256
+            build/*.png
+          if-no-files-found: error
+          retention-days: 7
+  lock:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: leaving, tests: testMissionSurvivesLeavingAndForceClose }
+          - { name: force-close, tests: testBackupRingsAfterForceClose }
+          - { name: next-day, tests: testUnfinishedDayDoesNotBlockTheNext }
+          - { name: limits-and-reports, tests: testLimitedRoomKeepsTheMostImportantAlerts testNightDetail }
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Drive the app in the simulator
+        run: bash scripts/lock.sh ${{ matrix.tests }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ matrix.name }}
+          path: build/lock/
+          retention-days: 7

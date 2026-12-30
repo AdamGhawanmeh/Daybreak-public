@@ -1,0 +1,31 @@
+include:
+  - project.yml
+targets:
+  Daybreak:
+    sources: [Shared]
+    dependencies:
+      - target: DaybreakWidget
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_BUILD"
+    entitlements:
+      path: build/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.adamghawanmeh.daybreak]
+  DaybreakWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Shared, Widget]
+    info:
+      path: build/Widget-Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: build/Widget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.adamghawanmeh.daybreak]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.adamghawanmeh.daybreak.widget
+        SKIP_INSTALL: YES

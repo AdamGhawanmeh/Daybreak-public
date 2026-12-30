@@ -1,0 +1,25 @@
+# Daybreak
+
+A personal iPhone alarm prototype written in SwiftUI. Alarm definitions, pending challenges and session history live in a SQLite database on the phone. No account or service is needed for alarm execution. The app contains no subscription or ad SDK.
+
+**Keep a separate trusted alarm.** This is an unsigned test build. The phone, signing profile, locked screen and overnight behavior have not been tested. System Stop can silence the current alert. After a force close only the retries already registered can ring. See [version 0.5](V05.md) for changes. Repeating alarms are registered for their next 7 scheduled days, so open the app at least once a week.
+
+## Install a test build
+
+1. Open [iOS Actions](https://github.com/AdamGhawanmeh/Daybreak-public/actions/workflows/ios.yml). Use a successful run with the permission verification and simulator smoke steps. Download Daybreak-unsigned and extract the ZIP. On Linux run `sha256sum -c Daybreak.sha256` beside the IPA.
+2. Import Daybreak.ipa into your signing app. Sign it with your own profile and install. Keep the certificate, provisioning file and password private. Keep the same bundle ID and signing identity for updates. Do not uninstall to update without accounting for local data loss.
+3. Open the app. Tap + and choose Quick alarm, +2 min and Start and allow alarm access. Verify the signal count and lock the phone. Run [the test card](DEVICE.md) during the day.
+4. Only after trying the base version, test DaybreakWidgets.ipa. It uses the same app ID, so this is an update. Keep the nested extension enabled. The widget uses group.com.adamghawanmeh.daybreak only if the signed app and extension both have access. Otherwise it links into the editor without showing shared data. The profile may require a different registered group. A certificate alone cannot register one.
+5. Verify expiration in the signing app. Renew before expiration and retest after any signing change. Losing the signing identity can prevent launch or access to existing data.
+
+## Source and testing
+
+Run `swift test` with Swift 6 and Foundation. A macOS runner with Xcode 26 or later and XcodeGen runs `bash scripts/build.sh Daybreak` or `bash scripts/build.sh DaybreakWidgets` followed by `bash scripts/smoke.sh Daybreak`. `bash scripts/lock.sh` leaves and force closes a mission in the simulator and checks the AlarmKit registrations. The packaging script synthesizes original signals and noise, generates the Xcode project, builds the simulator and device versions, and checks the unsigned archive. Inspect the simulator screenshot before accepting a build.
+
+- Sources/WakeCore owns calendar calculations, retry schedules, wake checks, snooze limits and mission progress.
+- Sources/WakeCore/Ringing.swift derives the ringing phase, backup schedule, audio handoff and keep-alive decision as pure functions. App/Ringing.swift applies them.
+- Sources/WakeCore/Schedule.swift plans the coming days, ends unfinished ones and ranks alerts when space is limited.
+- App/Store.swift persists state before registration, runs alarm operations one at a time and reconciles AlarmKit with the saved alarms. The retry button attempts outstanding registration and cancellation. Use it if the schedule is incomplete. A failed edit can leave old alarms pending or a replacement unregistered.
+- App/Challenge.swift and App/Beat.swift evaluate missions. Motion thresholds, photo similarity, classification and English speech timing are experimental. Use a reachable target. Low-difficulty math, typing, memory, steps and shake have no emergency escape.
+- App/Sleep.swift records optional local audio for up to 12 hours. An app timer keeps the loudest reading of each minute. Minutes it misses are marked as missing. Sources/WakeCore/SleepAnalysis.swift separates quiet from noisy minutes. It does not detect snoring or sleep stages. Record only with consent. Deleting a sleep session removes its audio. Reference photos persist separately.
+- [V05.md](V05.md) lists the known gaps. All code, sounds and artwork here were made for Daybreak.

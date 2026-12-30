@@ -1,0 +1,190 @@
+import XCTest
+@testable import WakeCore
+
+final class RingingTests: XCTestCase {
+    let due = Date(timeIntervalSince1970: 1704067200)
+    func at(_ seconds: Double) -> Date { due.addingTimeInterval(seconds) }
+    func pending(_ a: Occurrence, _ seconds: Double) -> [Double] {
+        a.signals.filter { $0.date > at(seconds) && $0.reserve != true }.map { $0.date.timeIntervalSince(due) }
+    }
+
+    func testPhaseFollowsClockAndStoredStateOnly() throws {
+        var a = Occurrence(Rule(), at: due)
+        XCTAssertEqual(a.phase(at: at(-1)), .scheduled)
+        XCTAssertEqual(a.phase(at: due), .ringing)
+        a.engaged = at(5)
+        _ = a.advance()
+        let relaunched = try JSONDecoder().decode(Occurrence.self, from: JSONEncoder().encode(a))
+        XCTAssertEqual(relaunched.phase(at: at(4000)), .mission)
+        XCTAssertEqual(relaunched.progress, 1)
+        a.rule.enabled = false
+        XCTAssertEqual(a.phase(at: at(10)), .scheduled)
+    }
+    func testAlarmWithoutMissionNeverEntersMission() {
+        var rule = Rule(); rule.missions = []
+        var a = Occurrence(rule, at: due)
+        a.engaged = due
+        XCTAssertEqual(a.phase(at: at(1)), .ringing)
+        XCTAssertNil(a.renewed(at: at(1)))
+        XCTAssertNil(a.departed(at: at(1)))
+    }
+    func testWakeCheckPhases() throws {
+        var rule = Rule(); rule.checkMinutes = 1
+        let check = try XCTUnwrap(Occurrence(rule, at: at(-300)).followup(now: at(-120)))
+        XCTAssertEqual(check.phase(at: at(-61)), .scheduled)
+        XCTAssertEqual(check.phase(at: at(-60)), .checking)
+        XCTAssertEqual(check.phase(at: due), .ringing)
+        XCTAssertEqual(check.nextMoment(after: at(-61)), at(-60))
+        XCTAssertEqual(check.nextMoment(after: at(-60)), due)
+        XCTAssertNil(check.nextMoment(after: due))
+    }
+    func testLegacyStateDecodes() throws {
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Occurrence(Rule(), at: due))) as? [String: Any])
+        for key in ["engaged", "departures"] { object[key] = nil }
+        let old = try JSONDecoder().decode(Occurrence.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertNil(old.engaged)
+        XCTAssertEqual(old.phase(at: due), .ringing)
+    }
+
+    func testBackupsAreRefilledWithoutTakeover() throws {
+        let a = Occurrence(Rule(), at: due)
+        XCTAssertNil(a.renewed(at: due))
+        let next = try XCTUnwrap(a.renewed(at: at(61)))
+        XCTAssertTrue(next.withdrawn.isEmpty)
+        XCTAssertEqual(next.occurrence.id, a.id)
+        XCTAssertEqual(pending(next.occurrence, 61), [120, 180, 240])
+        let resumed = try XCTUnwrap(next.occurrence.renewed(at: at(1000))).occurrence
+        XCTAssertEqual(resumed.due, due)
+        XCTAssertEqual(pending(resumed, 1000), [1060, 1120, 1180])
+    }
+    func testTakeoverPushesNearestBackup() throws {
+        let a = Occurrence(Rule(), at: due)
+        XCTAssertNil(a.renewed(at: at(44), margin: a.leaseMargin))
+        let next = try XCTUnwrap(a.renewed(at: at(45), margin: a.leaseMargin))
+        XCTAssertEqual(next.withdrawn.map(\.id), [a.signals[1].id])
+        XCTAssertEqual(pending(next.occurrence, 45), [120, 180, 240])
+        XCTAssertFalse(next.occurrence.signals.contains { $0.id == a.signals[1].id })
+    }
+    /// Force close can happen at any second and gives no callback, so an alert must always be close.
+    func testForceCloseAtAnySecondLeavesAnAlert() {
+        for retry in stride(from: 30, through: 300, by: 30) {
+            for count in 1...8 {
+                var rule = Rule(); rule.retrySeconds = retry; rule.retryCount = count
+                var a = Occurrence(rule, at: due)
+                for second in 0..<900 {
+                    let now = at(Double(second))
+                    if let next = a.renewed(at: now, margin: a.leaseMargin) { a = next.occurrence }
+                    let ahead = a.signals.filter { $0.date > now && $0.reserve != true }
+                    let reserve = a.signals.filter { $0.reserve == true && $0.date > now }
+                    XCTAssertEqual(reserve.count, Occurrence.reserveCount)
+                    XCTAssertGreaterThan(reserve.map(\.date).min()!, ahead.map(\.date).max()!)
+                    XCTAssertEqual(ahead.count, count)
+                    let wait = ahead.map { $0.date.timeIntervalSince(now) }.min() ?? .infinity
+                    XCTAssertGreaterThan(wait, a.leaseMargin)
+                    XCTAssertLessThanOrEqual(wait, Double(retry) + a.leaseMargin)
+                }
+                XCTAssertEqual(Set(a.signals.map(\.id)).count, a.signals.count)
+                XCTAssertLessThan(a.signals.count, 45)
+            }
+        }
+    }
+    func testLeavingPullsAlertCloseAndReturningWithdrawsIt() throws {
+        let a = Occurrence(Rule(), at: due)
+        let left = try XCTUnwrap(a.departed(at: at(20)))
+        XCTAssertEqual(left.departures, 1)
+        XCTAssertEqual(pending(left, 20), [30, 60, 120, 180])
+        XCTAssertEqual(left.due, due)
+        let back = try XCTUnwrap(left.returned(at: at(25)))
+        XCTAssertEqual(back.withdrawn.count, 1)
+        XCTAssertEqual(pending(back.occurrence, 25), [60, 120, 180])
+        XCTAssertNil(back.occurrence.returned(at: at(25)))
+        // An alert that already fired is history, not something to cancel.
+        XCTAssertNil(left.returned(at: at(31)))
+        // Repeated exits never stack close alerts.
+        XCTAssertEqual(pending(try XCTUnwrap(left.departed(at: at(22))), 22), [30, 60, 120, 180])
+        XCTAssertNil(a.departed(at: at(-5)))
+    }
+    func testNoticesFitPendingLimit() {
+        XCTAssertLessThan(Occurrence.noticeOffsets.count, 32)
+        XCTAssertLessThanOrEqual(Occurrence.noticeOffsets[0], 5)
+        XCTAssertEqual(Occurrence.noticeOffsets, Occurrence.noticeOffsets.sorted())
+    }
+
+    func testHandoffRoles() {
+        var h = Handoff(); h.mission = .math; h.keepAlive = true
+        XCTAssertEqual(h.role, .off)
+        h.foreground = false
+        XCTAssertEqual(h.role, .silent)
+        h.phase = .ringing; h.systemAlert = true
+        XCTAssertEqual(h.role, .silent, "AlarmKit leads in the background")
+        h.systemAlert = false
+        XCTAssertEqual(h.role, .ring, "stopping the system alert does not end the mission")
+        h.foreground = true; h.systemAlert = true
+        XCTAssertEqual(h.role, .ring, "the app takes over when opened")
+        h.phase = .mission
+        XCTAssertEqual(h.role, .mission)
+        h.mission = .beat
+        XCTAssertEqual(h.role, .off)
+        h.foreground = false; h.systemAlert = false
+        XCTAssertEqual(h.role, .ring)
+        h.mission = .none; h.phase = .ringing
+        XCTAssertEqual(h.role, .silent, "a stopped alarm without a mission stays stopped")
+    }
+    func testKeepAlivePolicy() {
+        let p = KeepAlivePolicy()
+        func decide(_ remaining: Double = 25, playing: Bool = false, due: Double? = 3600, battery: Double? = 0.8, charging: Bool = false) -> KeepAlivePolicy.Decision {
+            p.decide(remaining: remaining, playing: playing, untilDue: due, battery: battery, charging: charging)
+        }
+        XCTAssertEqual(decide(), .init(shouldPlay: true, nextCheck: 30))
+        XCTAssertEqual(decide(170), .init(shouldPlay: false, nextCheck: 5))
+        XCTAssertEqual(decide(.greatestFiniteMagnitude, playing: true), .init(shouldPlay: true, nextCheck: 30))
+        XCTAssertEqual(decide(due: 4), .init(shouldPlay: true, nextCheck: 4))
+        XCTAssertEqual(decide(due: nil), .init(shouldPlay: false, nextCheck: nil))
+        XCTAssertEqual(decide(due: 13 * 3600), .init(shouldPlay: false, nextCheck: nil))
+        XCTAssertFalse(decide(battery: 0.1).shouldPlay)
+        XCTAssertTrue(decide(battery: 0.1, charging: true).shouldPlay)
+        XCTAssertTrue(decide(due: 300, battery: 0.1).shouldPlay)
+    }
+}
+
+final class SleepAnalysisTests: XCTestCase {
+    let start = Date(timeIntervalSince1970: 1704067200)
+    func summary(_ levels: [Int]) -> SleepSummary {
+        SleepAnalysis.summarize(start: start, end: start.addingTimeInterval(Double(levels.count * 60)), levels: levels)
+    }
+    func testNoAudioGivesDurationOnly() {
+        let s = SleepAnalysis.summarize(start: start, end: start.addingTimeInterval(3600), levels: [])
+        XCTAssertEqual(s.inBed, 3600)
+        XCTAssertNil(s.quiet); XCTAssertNil(s.calm); XCTAssertTrue(s.segments.isEmpty)
+    }
+    func testSettlingAndRestlessMinutes() {
+        var levels = Array(repeating: 60, count: 15) + Array(repeating: 20, count: 105)
+        for i in 60..<66 { levels[i] = 55 }
+        levels[90] = 80
+        let s = summary(levels)
+        XCTAssertEqual(s.settling, 16)
+        XCTAssertEqual(s.restless, 8)
+        XCTAssertEqual(s.quiet, 96)
+        XCTAssertEqual(s.segments.map(\.kind), [.settling, .quiet, .restless, .quiet])
+        XCTAssertEqual(s.segments.reduce(0) { $0 + $1.minutes }, 120)
+        XCTAssertEqual(s.calm ?? 0, 96.0 / 104, accuracy: 0.001)
+    }
+    func testGapsAreNotCountedAsSleep() {
+        let s = summary(Array(repeating: 20, count: 60) + Array(repeating: SleepAnalysis.missing, count: 60))
+        XCTAssertEqual(s.quiet, 60)
+        XCTAssertEqual(s.segments.last, .init(kind: .unmeasured, start: 60, minutes: 60))
+    }
+    func testLevels() {
+        XCTAssertEqual(SleepAnalysis.level(decibels: -160), 0)
+        XCTAssertEqual(SleepAnalysis.level(decibels: -30), 50)
+        XCTAssertEqual(SleepAnalysis.level(decibels: 3), 100)
+        XCTAssertEqual(SleepAnalysis.level(decibels: -.infinity), 0)
+    }
+    func testBedtimeAveragesAcrossMidnight() throws {
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 0)!
+        let r = try XCTUnwrap(SleepAnalysis.rhythm([start.addingTimeInterval(-1800), start.addingTimeInterval(1800)], calendar: c))
+        XCTAssertEqual(r.minute, 0)
+        XCTAssertEqual(r.spread, 30)
+        XCTAssertNil(SleepAnalysis.rhythm([], calendar: c))
+    }
+}
