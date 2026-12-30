@@ -1,7 +1,7 @@
 # Drives the app in a simulator, with real AlarmKit registrations. Optional arguments: test names.
 set -uo pipefail
 mkdir -p build
-only=(); for name in "$@"; do only+=("-only-testing:DaybreakUITests/LockTests/$name"); done
+only=(); for name in "$@"; do [[ $name == */* ]] || name=LockTests/$name; only+=("-only-testing:DaybreakUITests/$name"); done
 id=$(bash scripts/device.sh)
 xcrun simctl boot "$id" & # Boots while the build runs.
 python3 scripts/tones.py && xcodegen generate || exit 1

@@ -4,7 +4,7 @@ import XCTest
 final class LockTests: XCTestCase {
     let app = XCUIApplication()
     let springboard = XCUIApplication(bundleIdentifier:"com.apple.springboard")
-    override func setUp() { continueAfterFailure = false; app.launchArguments = ["-missionLimit","50"] }
+    override func setUp() { continueAfterFailure = false; app.launchArguments = ["-missionLimit","50","-skipOnboarding","YES"] }
 
     private func capture(_ name: String) {
         let shot = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
@@ -165,7 +165,7 @@ final class LockTests: XCTestCase {
 
     /// A mission that is left alone gives way to the ringing screen, and its solved rounds stay solved.
     func testIdleMissionRingsAgain() {
-        app.launchArguments = ["-missionLimit","10"]
+        app.launchArguments = ["-missionLimit","10","-skipOnboarding","YES"]
         app.launchEnvironment["DAYBREAK_SEED"] = "30"
         app.launchEnvironment["DAYBREAK_RETRY"] = "300"
         app.launch()

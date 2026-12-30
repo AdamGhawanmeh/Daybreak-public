@@ -5,6 +5,9 @@ xcrun simctl bootstatus "$id" -b
 xcrun simctl install "$id" build/dd/Build/Products/Release-iphonesimulator/Daybreak.app
 xcrun simctl launch "$id" com.adamghawanmeh.daybreak
 sleep 4
+xcrun simctl io "$id" screenshot build/welcome.png
+xcrun simctl launch --terminate-running-process "$id" com.adamghawanmeh.daybreak -skipOnboarding YES
+sleep 3
 xcrun simctl io "$id" screenshot build/home.png
 xcrun simctl spawn "$id" launchctl list | grep com.adamghawanmeh.daybreak
 if [[ "${1:-}" == Daybreak ]]; then

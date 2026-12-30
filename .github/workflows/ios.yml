@@ -44,7 +44,7 @@ jobs:
         include:
           # Two groups, because Mac runners are scarce and each one compiles the app first.
           - { name: ringing, tests: testMissionSurvivesLeavingAndForceClose testBackupRingsAfterForceClose testUnfinishedDayDoesNotBlockTheNext }
-          - { name: editing, tests: testIdleMissionRingsAgain testBuildAnAlarm testLimitedRoomKeepsTheMostImportantAlerts testNightDetail }
+          - { name: editing, tests: testIdleMissionRingsAgain testBuildAnAlarm testLimitedRoomKeepsTheMostImportantAlerts testNightDetail OnboardingTests/testSkipping OnboardingTests/testFirstAlarm }
     runs-on: macos-26
     timeout-minutes: 30
     steps:
