@@ -30,7 +30,7 @@ final class CoreTests: XCTestCase {
         var r = Rule(); r.checkMinutes = 2; r.snoozeLimit = 1
         let a = Occurrence(r,at:now)
         let b = a.followup(now:now)!
-        XCTAssertEqual(b.due,now.addingTimeInterval(180))
+        XCTAssertEqual(b.due,now.addingTimeInterval(220))
         XCTAssertNil(b.followup(now:now)); XCTAssertNil(b.snoozed(now:now))
         XCTAssertNil(a.snoozed(now:now)!.snoozed(now:now))
         XCTAssertTrue(Set(a.signals.map(\.id)).isDisjoint(with:b.signals.map(\.id)))
@@ -107,6 +107,7 @@ extension CoreTests {
         XCTAssertEqual(rule.steps[0].count,5); XCTAssertEqual(rule.steps[0].level,6)
         XCTAssertEqual(rule.steps[1].phrases,["Up we get"]); XCTAssertEqual(rule.steps[1].count,2)
         XCTAssertEqual(rule.steps[2].codes,["4006381333931"]); XCTAssertEqual(rule.steps[3].targets,["shoe"])
+        XCTAssertEqual(rule.gentleSeconds,30); XCTAssertEqual(rule.backupAfter,0); XCTAssertFalse(rule.speakTime)
         XCTAssertEqual(rule.steps[4].count,30,"rounds of a movement mission become its default goal")
         XCTAssertEqual(try JSONDecoder().decode(Rule.self,from:JSONEncoder().encode(rule)),rule)
         XCTAssertEqual(try JSONDecoder().decode(Rule.self,from:Data("{}".utf8)).missions,[.math])

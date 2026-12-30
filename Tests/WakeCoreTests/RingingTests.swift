@@ -30,11 +30,11 @@ final class RingingTests: XCTestCase {
     }
     func testWakeCheckPhases() throws {
         var rule = Rule(); rule.checkMinutes = 1
-        let check = try XCTUnwrap(Occurrence(rule, at: at(-300)).followup(now: at(-120)))
-        XCTAssertEqual(check.phase(at: at(-61)), .scheduled)
-        XCTAssertEqual(check.phase(at: at(-60)), .checking)
+        let check = try XCTUnwrap(Occurrence(rule, at: at(-300)).followup(now: at(-160)))
+        XCTAssertEqual(check.phase(at: at(-101)), .scheduled)
+        XCTAssertEqual(check.phase(at: at(-100)), .checking)
         XCTAssertEqual(check.phase(at: due), .ringing)
-        XCTAssertEqual(check.nextMoment(after: at(-61)), at(-60))
+        XCTAssertEqual(check.nextMoment(after: at(-101)), at(-100))
         XCTAssertEqual(check.nextMoment(after: at(-60)), due)
         XCTAssertNil(check.nextMoment(after: due))
     }

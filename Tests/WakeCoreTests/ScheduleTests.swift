@@ -18,8 +18,9 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(alarm([2]).upcoming?.map(\.due), (1...7).map { day(Double($0) * 7) })
         XCTAssertNil(alarm([]).upcoming)
         // Registered even though the first day is ringing and unanswered.
-        let ranked = Roster.ranked([a], at: day(0, 30))
-        XCTAssertEqual(ranked.first { $0.tier == .nextDay }?.signal.date, day(1))
+        let next = try XCTUnwrap(Roster.ranked([a], at: day(0, 30), calendar: utc).first { $0.tier == .nextDay })
+        XCTAssertEqual(next.signal.date, day(1))
+        XCTAssertTrue(next.isWeekly)
     }
     func testUnfinishedDayGivesWayToTheNext() throws {
         var a = alarm()
@@ -35,18 +36,19 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(b.upcoming?[0].signals[0].id, a.upcoming?[1].signals[0].id)
         XCTAssertEqual(b.upcoming?.map(\.due), (2...8).map { day(Double($0)) })
         XCTAssertEqual(b.upcoming?[0].signals.count, 4)
-        XCTAssertTrue(Roster.owned([b]).isDisjoint(with: a.signals.map(\.id)), "no alert of the unfinished day survives")
+        XCTAssertTrue(Roster.owned([b], at: monday).isDisjoint(with: a.signals.map(\.id)), "no alert of the unfinished day survives")
     }
     func testNeverFinishedForThreeWeeksStillRingsEveryDay() throws {
         var a = alarm()
-        var system = Set(Roster.ranked([a], at: day(-0.1)).map(\.signal.id))
+        var system = Set(Roster.ranked([a], at: day(-0.1), calendar: utc).map(\.signal.id))
         for n in 1...21 {
             let now = day(Double(n))
-            // The app has not run since yesterday. The day must already be in the system.
-            let today = try XCTUnwrap(a.upcoming?.first { $0.due == now })
-            XCTAssertTrue(system.contains(today.signals[0].id), "day \(n)")
+            // The app has not run since yesterday. One weekly alert covers every day and keeps its identity.
+            XCTAssertTrue(system.contains(a.mainAlert(at: now)), "day \(n)")
+            let weekly = a.weekly
             a = try XCTUnwrap(a.rolled(at: now, calendar: utc))
             XCTAssertEqual(a.due, now)
+            XCTAssertEqual(a.weekly, weekly)
             XCTAssertNil(a.rolled(at: now, calendar: utc))
             system = Set(Roster.ranked([a], at: now).map(\.signal.id))
             XCTAssertEqual(a.upcoming?.count, Occurrence.runway)
@@ -82,7 +84,7 @@ final class ScheduleTests: XCTestCase {
         let b = try XCTUnwrap(a.successor(after: day(0, 90), calendar: utc))
         XCTAssertEqual(b.due, day(1))
         XCTAssertEqual(b.signals.prefix(4).map(\.id), a.upcoming?[0].signals.map(\.id))
-        XCTAssertTrue(Roster.owned([b]).isDisjoint(with: a.signals.map(\.id)))
+        XCTAssertTrue(Roster.owned([b], at: monday).isDisjoint(with: a.signals.map(\.id)))
     }
     func testWakeCheckAndSnoozeKeepTheNextDay() throws {
         let a = alarm { $0.checkMinutes = 5; $0.snoozeLimit = 1 }
@@ -96,7 +98,12 @@ final class ScheduleTests: XCTestCase {
         let a = alarm()
         let skipped = try XCTUnwrap(a.togglingSkip(now: day(0, -3600), calendar: utc))
         XCTAssertEqual(skipped.due, day(1))
-        XCTAssertFalse(Roster.ranked([skipped], at: day(0, -3600)).contains { $0.signal.date < day(1) })
+        XCTAssertEqual(skipped.weekly, a.weekly)
+        let ranked = Roster.ranked([skipped], at: day(0, -3600), calendar: utc)
+        XCTAssertFalse(ranked.contains { $0.signal.date < day(1) || $0.isWeekly }, "a weekly alert cannot leave out one day")
+        XCTAssertFalse(Roster.owned([skipped], at: day(0, -3600)).contains(a.weekly!), "so it is withdrawn")
+        XCTAssertEqual(ranked.filter(\.isPrimary).map(\.signal.date), (1...8).map { day(Double($0)) })
+        XCTAssertTrue(Roster.ranked([skipped], at: day(0, 1), calendar: utc).contains(where: \.isWeekly), "and returns afterwards")
         XCTAssertEqual(skipped.successor(after: day(1, 60), calendar: utc)?.due, day(2))
         XCTAssertEqual(skipped.rolled(at: day(2), calendar: utc)?.due, day(2))
     }
@@ -111,9 +118,9 @@ final class ScheduleTests: XCTestCase {
     }
     func testAlarmsFromOlderVersionsAreStocked() throws {
         var old = alarm()
-        old.upcoming = nil; old.signals.removeAll { $0.reserve == true }
+        old.upcoming = nil; old.weekly = nil; old.zone = nil; old.signals.removeAll { $0.reserve == true }
         let next = try XCTUnwrap(old.stocked(at: day(0, -60), calendar: utc))
-        XCTAssertEqual(next.id, old.id)
+        XCTAssertEqual(next.id, old.id); XCTAssertNotNil(next.weekly)
         XCTAssertEqual(next.signals.prefix(4).map(\.id), old.signals.map(\.id))
         XCTAssertEqual(next.signals.count, 12)
         XCTAssertEqual(next.upcoming?.map(\.due), (1...7).map { day(Double($0)) })
@@ -151,9 +158,9 @@ final class ScheduleTests: XCTestCase {
             }
             // Reconciling against the successor removes everything the day created.
             let b = a.successor(after: day(0, 7200), calendar: utc)!
-            let left = system.intersection(Roster.owned([b]))
+            let left = system.intersection(Roster.owned([b], at: monday))
             XCTAssertTrue(left.isDisjoint(with: a.signals.map(\.id)))
-            XCTAssertTrue(Roster.owned([]).isEmpty)
+            XCTAssertTrue(Roster.owned([], at: monday).isEmpty)
         }
     }
     func testRankingUnderPressure() {
@@ -163,19 +170,69 @@ final class ScheduleTests: XCTestCase {
             var rule = Rule(); rule.weekdays = Set(1...7); rule.hour = 8 + n % 12
             return Occurrence(rule, at: rule.next(after: now, calendar: utc)!, calendar: utc)
         }
-        let ranked = Roster.ranked([ringing] + others, at: now)
+        let ranked = Roster.ranked([ringing] + others, at: now, calendar: utc)
         XCTAssertGreaterThan(ranked.count, Roster.ceiling)
         let kept = ranked.prefix(Roster.ceiling)
         XCTAssertEqual(kept.filter { $0.tier == .answering }.count, 3)
         XCTAssertEqual(kept.filter { $0.tier == .alarm }.count, 12)
         XCTAssertEqual(kept.filter { $0.tier == .answeringReserve }.count, 8)
-        XCTAssertEqual(kept.filter { $0.tier == .nextDay }.count, 13)
+        XCTAssertEqual(kept.filter(\.isWeekly).count, 13, "every alarm keeps ringing on all of its days")
         XCTAssertEqual(ranked.map(\.tier), ranked.map(\.tier).sorted())
         // A device that accepts very little still gets the alarm being answered and the next alarms.
         XCTAssertEqual(Set(ranked.prefix(6).map(\.tier)), [.answering, .alarm])
         var off = ringing; off.rule.enabled = false
         XCTAssertTrue(Roster.ranked([off], at: now).isEmpty)
-        XCTAssertTrue(Roster.owned([off]).isEmpty)
+        XCTAssertTrue(Roster.owned([off], at: monday).isEmpty)
+    }
+
+    func testMissedAlarmDoesNotLockTheAppLater() throws {
+        var once = alarm([])
+        XCTAssertFalse(once.isMissed(at: day(0, 2500)), "alerts are still coming")
+        XCTAssertTrue(once.isMissed(at: day(0, 7200)))
+        let off = try XCTUnwrap(once.concluded(at: day(0, 7200), calendar: utc))
+        XCTAssertFalse(off.rule.enabled); XCTAssertEqual(off.due, day(1))
+        once.engaged = day(0, 30)
+        XCTAssertFalse(once.isMissed(at: day(0, 7200)), "a mission that was started is still owed")
+        XCTAssertEqual(alarm().concluded(at: day(0, 7200), calendar: utc)?.due, day(1))
+        XCTAssertNil(alarm([]) { $0.quick = true }.concluded(at: day(0, 60), calendar: utc))
+        XCTAssertTrue(alarm([]) { $0.steps = [] }.isMissed(at: day(0, 1801)))
+    }
+    func testMovingToAnotherTimeZone() throws {
+        var angeles = Calendar(identifier: .gregorian); angeles.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let a = alarm(), landed = day(0, 7200) // 09:00 UTC is 01:00 in Los Angeles.
+        XCTAssertNil(a.rezoned(at: landed, calendar: utc))
+        let next = a.successor(after: day(0, 60), calendar: utc)!
+        let moved = try XCTUnwrap(next.rezoned(at: landed, calendar: angeles))
+        XCTAssertEqual(angeles.component(.hour, from: moved.due), 7)
+        XCTAssertEqual(moved.due, day(0, 8 * 3600), "later the same day")
+        XCTAssertEqual(moved.id, next.id); XCTAssertEqual(moved.weekly, a.weekly, "the repeating alert already follows the phone")
+        XCTAssertNil(moved.rezoned(at: landed, calendar: angeles))
+        // Opened by the weekly alert that has just started in the new zone.
+        XCTAssertEqual(next.rezoned(at: day(0, 8 * 3600 + 5), calendar: angeles)?.phase(at: day(0, 8 * 3600 + 5)), .ringing)
+        // A snooze and a quick alarm are amounts of time, not clock times.
+        let snoozed = a.snoozed(now: day(0, 60), calendar: utc)!
+        XCTAssertEqual(snoozed.rezoned(at: day(0, 90), calendar: angeles)?.due, snoozed.due)
+        let quick = alarm([]) { $0.quick = true }
+        XCTAssertEqual(quick.rezoned(at: day(0, -60), calendar: angeles)?.due, quick.due)
+    }
+    func testWakeCheckRepeatsUntilConfirmed() throws {
+        let a = alarm { $0.checkMinutes = 3 }
+        let first = try XCTUnwrap(a.followup(now: day(0, 60), calendar: utc))
+        XCTAssertEqual(first.due, day(0, 60 + 180 + 100))
+        XCTAssertEqual(first.phase(at: day(0, 245)), .checking)
+        XCTAssertNil(first.followup(now: day(0, 245), calendar: utc), "confirmed")
+        let second = try XCTUnwrap(first.followup(now: day(0, 400), calendar: utc), "it rang again, so it asks again")
+        XCTAssertEqual(second.checkAt, day(0, 580))
+        XCTAssertEqual(second.weekly, a.weekly)
+        XCTAssertNotEqual(second.mainAlert(at: day(0, 401)), a.weekly, "the check needs its own alert")
+        XCTAssertEqual(Roster.ranked([second], at: day(0, 401), calendar: utc).filter { $0.tier == .alarm }.map(\.signal.date), [second.due])
+    }
+    func testUnlimitedSnooze() throws {
+        var a = alarm { $0.snoozeLimit = Rule.unlimited; $0.snoozeMinutes = 10 }
+        for n in 1...30 { a = try XCTUnwrap(a.snoozed(now: a.due, calendar: utc)); XCTAssertEqual(a.snoozes, n) }
+        XCTAssertNil(a.snoozesLeft)
+        XCTAssertEqual(alarm { $0.snoozeLimit = 2 }.snoozesLeft, 2)
+        XCTAssertNil(alarm { $0.snoozeLimit = 0 }.snoozed(now: day(0), calendar: utc))
     }
 }
 

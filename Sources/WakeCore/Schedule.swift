@@ -35,6 +35,7 @@ extension Occurrence {
     /// The scheduled day at `date`, reusing alerts already registered for it.
     private func adopting(_ date: Date, calendar: Calendar) -> Occurrence {
         var next = Occurrence(rule, at: date, calendar: calendar)
+        next.weekly = weekly ?? next.weekly
         guard let days = upcoming, let i = days.firstIndex(where: { abs($0.due.timeIntervalSince(date)) < 1 }) else { return next }
         next.signals = Self.reuse(days[i].signals, in: next.signals)
         next.upcoming = next.upcoming?.map { day in
@@ -51,6 +52,43 @@ extension Occurrence {
     public func successor(after now: Date, calendar: Calendar = .current) -> Occurrence? {
         guard !rule.weekdays.isEmpty, let date = rule.next(after: now, calendar: calendar) else { return nil }
         return adopting(date, calendar: calendar)
+    }
+
+    /// What remains when it is over: the next day, a one-time alarm switched off, or nothing for a quick alarm.
+    public func concluded(at now: Date, calendar: Calendar = .current) -> Occurrence? {
+        if let next = successor(after: now, calendar: calendar) { return next }
+        guard !rule.quick, rule.weekdays.isEmpty, let date = rule.next(after: now, calendar: calendar) else { return nil }
+        var off = rule; off.enabled = false
+        return Occurrence(off, at: date, calendar: calendar)
+    }
+    /// Nobody reacted and the last alert is over. Asking for the mission hours later would help nobody.
+    public func isMissed(at now: Date) -> Bool {
+        guard rule.enabled, engaged == nil, (departures ?? 0) == 0, now >= due else { return false }
+        return now > max(due.addingTimeInterval(1800), signals.map(\.date).max()!.addingTimeInterval(60))
+    }
+
+    /// The weekly alert stands in for the first alert of every day. It cannot leave out a single day, so a skipped day falls back to dates.
+    public func repeatsWeekly(at now: Date) -> Bool { weekly != nil && !rule.weekdays.isEmpty && (skipped ?? .distantPast) <= now }
+    /// Whether `due` is a scheduled time, not a snooze or a Wake Up Check.
+    var isRegular: Bool { !checking && snoozes == 0 }
+    /// The alert that must exist for this alarm to ring.
+    public func mainAlert(at now: Date) -> UUID { repeatsWeekly(at: now) && isRegular ? weekly! : signals[0].id }
+    /// Every alert of the day being answered, for recognising one that is sounding.
+    public var alertIDs: Set<UUID> { Set(signals.map(\.id)).union([weekly].compactMap { $0 }) }
+
+    /// Clock times stay clock times. After a move to another time zone the dates are worked out again.
+    public func rezoned(at now: Date, calendar: Calendar = .current) -> Occurrence? {
+        let identifier = calendar.timeZone.identifier
+        guard zone != nil, zone != identifier else { return nil }
+        var same = self
+        same.zone = identifier
+        guard isRegular, !rule.quick, engaged == nil, (departures ?? 0) == 0, let next = rule.next(after: now, calendar: calendar), next != due else { return same }
+        // The weekly alert may have brought the app here just now.
+        let date = rule.next(after: now.addingTimeInterval(-1800), calendar: calendar) ?? next
+        var moved = Occurrence(rule, at: date, calendar: calendar)
+        moved.id = id
+        moved.weekly = weekly ?? moved.weekly
+        return moved
     }
 
     /// An unfinished day ends when the next scheduled day arrives, or 24 hours after it was due, whichever is first.
@@ -77,6 +115,8 @@ extension Occurrence {
             next.upcoming = adopting(due, calendar: calendar).upcoming
             changed = true
         }
+        if !rule.weekdays.isEmpty, weekly == nil { next.weekly = UUID(); changed = true }
+        if zone == nil { next.zone = calendar.timeZone.identifier; changed = true }
         return changed ? next : nil
     }
 }
@@ -97,23 +137,30 @@ public enum Roster {
         public var tier: Tier
         /// The first alert of its day, as opposed to a backup.
         public var isPrimary: Bool
+        /// Registered once for all scheduled weekdays.
+        public var isWeekly = false
     }
 
     /// Every alert that may exist in the system. Anything else is a stray.
-    public static func owned(_ alarms: [Occurrence]) -> Set<UUID> {
-        Set(alarms.filter(\.rule.enabled).flatMap { a in (a.signals + (a.upcoming ?? []).flatMap(\.signals)).map(\.id) })
+    public static func owned(_ alarms: [Occurrence], at now: Date) -> Set<UUID> {
+        Set(alarms.filter(\.rule.enabled).flatMap { a in
+            (a.signals + (a.upcoming ?? []).flatMap(\.signals)).map(\.id) + (a.repeatsWeekly(at: now) ? [a.weekly!] : [])
+        })
     }
     /// Future alerts, most important first.
-    public static func ranked(_ alarms: [Occurrence], at now: Date) -> [Alert] {
+    public static func ranked(_ alarms: [Occurrence], at now: Date, calendar: Calendar = .current) -> [Alert] {
         var result: [Alert] = []
         for a in alarms where a.rule.enabled {
-            let answering = a.phase(at: now).isLocked
-            for (i, signal) in a.signals.enumerated() {
+            let answering = a.phase(at: now).isLocked, weekly = a.repeatsWeekly(at: now)
+            if weekly, let date = a.rule.next(after: now, calendar: calendar) {
+                result.append(Alert(signal: Signal(date, id: a.weekly!), alarm: a, tier: answering || !a.isRegular ? .nextDay : .alarm, isPrimary: true, isWeekly: true))
+            }
+            for (i, signal) in a.signals.enumerated() where i > 0 || !weekly || !a.isRegular {
                 let tier: Tier = signal.reserve == true ? (answering ? .answeringReserve : .reserve) : answering ? .answering : i == 0 ? .alarm : .retry
                 result.append(Alert(signal: signal, alarm: a, tier: tier, isPrimary: i == 0))
             }
             for (n, day) in (a.upcoming ?? []).enumerated() {
-                for (i, signal) in day.signals.enumerated() {
+                for (i, signal) in day.signals.enumerated() where i > 0 || !weekly {
                     result.append(Alert(signal: signal, alarm: a, tier: i > 0 ? .nextDayRetry : n == 0 ? .nextDay : .laterDay, isPrimary: i == 0))
                 }
             }
