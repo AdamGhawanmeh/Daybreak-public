@@ -2,7 +2,6 @@ include:
   - project.yml
 targets:
   Daybreak:
-    sources: [Shared]
     dependencies:
       - target: DaybreakWidget
     settings:
@@ -29,3 +28,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.adamghawanmeh.daybreak.widget
         SKIP_INSTALL: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_EXTENSION"

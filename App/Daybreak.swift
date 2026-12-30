@@ -6,6 +6,7 @@ import AlarmKit
 import UserNotifications
 
 @main struct Daybreak: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @StateObject private var store = AlarmStore.shared
     @Environment(\.scenePhase) var phase
     var body: some Scene {
@@ -39,6 +40,7 @@ extension Date {
 
 struct Dashboard: View {
     @EnvironmentObject var store: AlarmStore
+    @ObservedObject private var router = Router.shared
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var route: Route?
     @State private var tab = 0
@@ -55,6 +57,7 @@ struct Dashboard: View {
             .sheet(item:$route){ item in
                 switch item {
                 case .quick: Quick()
+                case .timed(let minutes): Quick(minutes:minutes)
                 case .add: Editor(old:nil)
                 case .edit(let a): Editor(old:a)
                 case .preview(let a): Ticking { Challenge(a:a,now:$0,preview:true) }
@@ -98,9 +101,21 @@ struct Dashboard: View {
         .onChange(of:store.completed) { _, completed in
             if completed { tab = 2; finished = true; store.completed = false }
         }
-        .onOpenURL { url in if url.host == "quick" && store.active == nil {tab = 0; route = .quick} }
+        .onOpenURL { router.link = DeepLink($0) }
+        .onChange(of:router.link,initial:true) { _, link in if let link { router.link = nil; follow(link) } }
         .onChange(of:store.active) { _, value in if value != nil { route = nil } }
         .alert("Daybreak",isPresented:Binding(get:{store.message != nil},set:{if !$0 {store.message = nil}})) { Button("OK"){} } message:{Text(store.message ?? "")}
+    }
+    private func follow(_ link: DeepLink) {
+        guard store.active == nil else { return }
+        switch link {
+        case .alarms: tab = 0 // An open editor stays.
+        case .add: tab = 0; route = Route.add
+        case .sleep: route = nil; tab = 1
+        case .quick(let minutes):
+            tab = 0
+            if let minutes { route = Route.timed(minutes) } else { route = Route.quick }
+        }
     }
 }
 

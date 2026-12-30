@@ -16,7 +16,7 @@ targets:
   Daybreak:
     type: application
     platform: iOS
-    sources: [App]
+    sources: [App, Shared]
     info:
       path: build/App-Info.plist
       properties:
@@ -29,6 +29,10 @@ targets:
         NSSupportsLiveActivities: true
         CFBundleURLTypes:
           - CFBundleURLSchemes: [daybreak]
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: daybreak://add
+            UIApplicationShortcutItemTitle: Add alarm
+            UIApplicationShortcutItemIconSymbolName: alarm.fill
     dependencies:
       - package: WakeCore
     scheme:
