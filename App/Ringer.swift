@@ -49,6 +49,7 @@ enum Offstage {
         } else if next != .hushed { volume.release() }
     }
     func reset() { Offstage.audio.async { [speaker] in speaker.reset() } }
+    func warmUp() { Offstage.audio.async { [speaker] in speaker.warmUp() } }
     /// One order at a time. While the audio system is slow only the newest one is kept.
     private func pump() {
         guard !busy, let order = waiting else { return }
@@ -115,6 +116,14 @@ private final class Speaker: @unchecked Sendable {
         return (isPlaying,isPlaying ? AVAudioSession.sharedInstance().outputVolume : 0)
     }
     func reset() { player = nil; source = "" }
+    /// The first sound makes iOS load its audio parts, which can hold up every thread of the app. Silent, and other apps keep playing.
+    func warmUp() {
+        guard player == nil, let url = Bundle.main.url(forResource:"Silence",withExtension:"wav") else { return }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback,options:.mixWithOthers)
+        _ = try? AVAudioPlayer(contentsOf:url).prepareToPlay()
+        try? session.setActive(false)
+    }
     /// Again half a minute after the last words ended.
     private func speak(_ rule: Rule, at now: Date) {
         if voice.isSpeaking { spokenAt = now; return }
