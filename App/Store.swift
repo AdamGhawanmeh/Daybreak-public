@@ -240,6 +240,7 @@ final class Database {
         Pulse.count("read")
         do {
             let states = try await Offstage.states()
+            guard !isolated else { return } // A preview began meanwhile.
             let ids = Set(states.keys), sounding = Set(states.filter { $0.value == .alerting }.keys)
             if registered != ids { registered = ids }
             let extra = ids.subtracting(Roster.owned(data.alarms,at:Date())).count

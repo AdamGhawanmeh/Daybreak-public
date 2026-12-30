@@ -47,6 +47,15 @@ extension AlarmStore {
             guard up < Date() else { return nil }
             return WakeRecord(alarm:rows[0].rule.id,title:rows[0].rule.title,scheduled:due,finished:back == 4 ? nil : up,outcome:back == 4 ? .unfinished : .completed,snoozes:snoozes)
         }
+        let water = Habit(title:"Drink water",emoji:"💧",goal:"One glass",times:[8*60,14*60,20*60],created:Date().addingTimeInterval(-9*86400))
+        let stretch = Habit(title:"Stretch",emoji:"🧘",goal:"Five minutes",times:[7*60+30],weekdays:Set(2...6),created:Date().addingTimeInterval(-9*86400))
+        data.habits = [water,stretch]
+        data.habitEntries = (0..<9).flatMap { back -> [HabitEntry] in
+            let day = Calendar.current.date(byAdding:.day,value:-back,to:Calendar.current.startOfDay(for:Date()))!
+            return [water,stretch].flatMap { habit in
+                habit.times.dropLast(back % 4 == 2 ? 1 : 0).map { HabitEntry(habit:habit.id,scheduled:day.addingTimeInterval(Double($0*60)),state:.done) }
+            }.filter { $0.scheduled < Date() }
+        }
         registered = rows.reduce(into:[]) { $0.formUnion($1.alertIDs) }
         return rows[0]
     }
@@ -75,3 +84,13 @@ extension AlarmStore {
     }
 }
 #endif
+extension AlarmStore {
+    /// The preview asked for by `scripts/smoke.sh`. Always nil on a phone.
+    static var scene: String? {
+        #if targetEnvironment(simulator)
+        ProcessInfo.processInfo.environment["DAYBREAK_DEMO"]
+        #else
+        nil
+        #endif
+    }
+}

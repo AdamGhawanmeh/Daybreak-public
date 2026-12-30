@@ -174,7 +174,7 @@ struct OnboardingView: View {
             ProgressView(value:Double(draft.page.rawValue+1),total:Double(Page.allCases.count)).tint(.dawn).padding(.horizontal,8)
                 .accessibilityLabel("Step \(draft.page.rawValue+1) of \(Page.allCases.count)")
             Button("Skip setup",action:close).font(.subheadline.weight(.semibold)).tint(.secondary).frame(minHeight:44).disabled(saving)
-        }.padding(.horizontal,12).padding(.top,4)
+        }.padding(.leading,8).padding(.trailing,20).padding(.top,4)
     }
     private func title(_ text: String,_ detail: String) -> some View {
         VStack(spacing:8) {

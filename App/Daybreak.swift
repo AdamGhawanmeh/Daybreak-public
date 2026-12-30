@@ -103,7 +103,8 @@ struct Dashboard: View {
                 if demo == "editor" {route = .edit(first)}
                 if demo == "quick" {route = .quick}
                 if demo == "sleep" {tab = 1}
-                if demo == "report" {tab = 3}
+                if ["report","wakes","month"].contains(demo) {tab = 3}
+                if demo == "today" {tab = 2}
                 Conductor.shared.beat()
             }
         }

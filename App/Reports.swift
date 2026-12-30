@@ -156,7 +156,7 @@ struct ClipRow: View {
 struct ReportPage: View {
     enum Part: String, CaseIterable { case wake = "Wake-up", sleep = "Sleep" }
     @EnvironmentObject var store: AlarmStore
-    @State private var part = Part.sleep
+    @State private var part = AlarmStore.scene == "wakes" || AlarmStore.scene == "month" ? Part.wake : .sleep
     @State private var day = Date()
     @State private var month = false
     var body: some View {
@@ -175,7 +175,7 @@ struct ReportPage: View {
                         log
                     }
                 }.padding(.horizontal,16).padding(.bottom,24)
-            }.background(Color.night).navigationTitle("Report")
+            }.defaultScrollAnchor(AlarmStore.scene == "month" ? .center : .top).background(Color.night).navigationTitle("Report")
             .navigationDestination(for:UUID.self) { NightDetail(id:$0) }
             .task { SleepTracker.shared.check() }
         }
