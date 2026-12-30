@@ -67,13 +67,13 @@ final class LockTests: XCTestCase {
     }
 
     func testMissionSurvivesLeavingAndForceClose() {
-        app.launchEnvironment["DAYBREAK_SEED"] = "45"
+        app.launchEnvironment["DAYBREAK_SEED"] = "100"
         app.launchEnvironment["DAYBREAK_RETRY"] = "300" // An alert soon after leaving can only be the one pulled in close.
         app.launch()
         allowPrompts(12)
         expectSignals(12,"the alarm, three retries and eight reserves are registered with AlarmKit")
         let begin = app.buttons["Start mission"]
-        XCTAssertTrue(begin.waitForExistence(timeout:60),"the alarm takes over at its due time")
+        XCTAssertTrue(begin.waitForExistence(timeout:110),"the alarm takes over at its due time")
         capture("ringing")
         begin.tap()
         solve()

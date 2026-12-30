@@ -35,8 +35,9 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         guard !started else { return }
         started = true
         Pulse.start()
-        // The ringing screen is the first to need the graphics driver. Loading it here keeps a slow disk from delaying that screen.
+        // The first ringing screen needs the graphics driver and the audio system. Loading both now keeps it from waiting for them.
         DispatchQueue.global(qos:.userInitiated).async { graphics = MTLCreateSystemDefaultDevice() }
+        if !sleep.usesAudio { ringer.warmUp() }
         UIDevice.current.isBatteryMonitoringEnabled = true
         let center = NotificationCenter.default
         center.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { _ in
