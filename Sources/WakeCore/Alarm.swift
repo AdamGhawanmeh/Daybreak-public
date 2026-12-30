@@ -29,6 +29,9 @@ public struct Rule: Identifiable, Codable, Equatable, Sendable {
     public static let checkIntervals = [1, 3, 5, 7, 10], gentleDurations = [15, 30, 60, 300, 600], backupDelay = 40
     public static let maxSteps = 5
 
+    /// What to call the alarm where a name is needed.
+    public var name: String { title.isEmpty ? (quick ? "Quick alarm" : "Alarm") : title }
+    public var label: String { emoji.map { $0 + " " + name } ?? name }
     /// The kinds of mission in order. Setting it gives each its default settings.
     public var missions: [Mission] {
         get { steps.map(\.mission) }

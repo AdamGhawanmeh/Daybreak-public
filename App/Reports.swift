@@ -1,7 +1,6 @@
 import SwiftUI
 import AVFoundation
 import Charts
-import PhotosUI
 import WakeCore
 
 extension Color {
@@ -277,26 +276,6 @@ struct ReportPage: View {
     }
 }
 
-struct BackgroundPicker: View {
-    @State private var item: PhotosPickerItem?
-    @State private var status = ""
-    let id: UUID
-    var body: some View {
-        PhotosPicker("Choose alarm background",selection:$item,matching:.images)
-            .onChange(of:item) { _,pick in
-                Task {
-                    do {
-                        guard let data = try await pick?.loadTransferable(type:Data.self),
-                              let image = UIImage(data:data)?.preparingThumbnail(of:CGSize(width:1440,height:2560)),
-                              let bytes = image.jpegData(compressionQuality:0.8) else {return}
-                        try bytes.write(to:backgroundURL(id),options:[.atomic,.completeFileProtection])
-                        status = "Background saved"
-                    } catch {status = error.localizedDescription}
-                }
-            }
-        if !status.isEmpty {Text(status)}
-    }
-}
 func backgroundURL(_ id: UUID)->URL { URL.documentsDirectory.appending(path:"wall-\(id).jpg") }
 struct AlarmBackground: View {
     let id: UUID

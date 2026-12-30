@@ -42,7 +42,7 @@ extension AlarmStore {
         let environment = ProcessInfo.processInfo.environment
         if let ceiling = environment["DAYBREAK_CEILING"].flatMap(Int.init) { limitForTesting(ceiling) }
         var rule = Rule()
-        rule.title = "Seeded alarm"; rule.steps = [Step(.math,count:2,level:1)]
+        rule.title = "Seeded alarm"; rule.snoozeLimit = 0; rule.gentleSeconds = 0; rule.steps = [Step(.math,count:2,level:1)]
         rule.retrySeconds = environment["DAYBREAK_RETRY"].flatMap(Int.init) ?? 60
         guard environment["DAYBREAK_DAILY"] != nil else {
             await replace(nil,with:Occurrence(rule,at:Date().addingTimeInterval(delay)),event:"Seeded")

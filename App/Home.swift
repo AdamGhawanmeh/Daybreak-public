@@ -91,12 +91,14 @@ struct Home: View {
                 .accessibilityLabel("Alarm options")
             }.font(.title2).foregroundStyle(.white)
             .padding(.horizontal,20).padding(.top,8)
-            if let a = alarms.first(where:{$0.rule.enabled}) {
+            if let a = alarms.filter({$0.rule.enabled}).min(by:{$0.due < $1.due}) {
                 HStack(spacing:6) {
                     Image(systemName:"alarm.fill").foregroundStyle(Color.dawn)
-                    Text("Next alarm in \(a.due,style:.relative)").font(.subheadline.weight(.medium))
+                    Text(alarms.contains { $0.checking } ? "Wake Up Check is waiting" : "Rings in \(until(a.due,from:Date()))").font(.subheadline.weight(.medium)).accessibilityIdentifier("next")
                     Spacer()
                 }.padding(.horizontal,20).padding(.top,2)
+            } else if !alarms.isEmpty {
+                Text("No alarm is on").font(.subheadline.weight(.medium)).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,2)
             }
             if alarms.isEmpty {
                 Spacer()
@@ -133,15 +135,25 @@ struct Home: View {
                 }.padding(20).accessibilityLabel(expanded ? "Close" : "Add")
             }
         }.disabled(store.busy)
+        .overlay(alignment:.bottom) {
+            if !store.removed.isEmpty {
+                HStack {
+                    Text(store.removed.count == 1 ? "Alarm deleted" : "\(store.removed.count) alarms deleted").font(.subheadline.weight(.medium))
+                    Spacer()
+                    Button("Undo") { Task { await store.restore() } }.font(.subheadline.bold()).foregroundStyle(Color.dawn)
+                }.padding(.horizontal,18).frame(height:50).background(Color(white:0.24),in:Capsule()).padding(.leading,16).padding(.trailing,96).padding(.bottom,26)
+                .transition(.move(edge:.bottom).combined(with:.opacity))
+            }
+        }.animation(.snappy,value:store.removed.count)
         .confirmationDialog("Delete disabled alarms?",isPresented:$confirm,titleVisibility:.visible){
             Button("Delete disabled alarms",role:.destructive) {
-                Task { for a in alarms where !a.rule.enabled { await store.replace(a,with:nil,event:"Deleted") } }
+                Task { await store.remove(alarms.filter { !$0.rule.enabled }) }
             }
         }
         .alert("Delete alarm?",isPresented:Binding(get:{deleting != nil},set:{if !$0 {deleting = nil}}),presenting:deleting){ a in
             Button("Cancel",role:.cancel){}
-            Button("Delete",role:.destructive){Task{await store.replace(a,with:nil,event:"Deleted")}}
-        } message:{Text($0.rule.title)}
+            Button("Delete",role:.destructive){Task{await store.remove([a])}}
+        } message:{Text($0.rule.name)}
     }
     func pill(_ name:String,_ icon:String,_ target:Route) -> some View {
         Button { expanded = false; route = target } label:{
@@ -159,7 +171,8 @@ struct AlarmCard: View {
     var r: Rule { a.rule }
     var schedule: String {
         if a.checking { return "Wake Up Check" }
-        if a.snoozes > 0 { return "Snoozed" }
+        if a.snoozes > 0 { return "Snoozed" + (a.snoozesLeft.map { " · \($0) left" } ?? "") }
+        if r.quick { return "Quick alarm" }
         if a.skipped.map({$0 > now}) == true {return "Skipped · " + a.due.formatted(.dateTime.weekday().month().day())}
         if r.weekdays.count == 7 {return "Every day"}
         if r.weekdays == Set(2...6) {return "Weekdays"}
@@ -169,9 +182,9 @@ struct AlarmCard: View {
     }
     var body: some View {
         HStack {
-            Button {route = .edit(a)} label: {
+            Button { if r.quick { store.message = "A quick alarm cannot be edited. Delete it and set a new one." } else { route = .edit(a) } } label: {
                 VStack(alignment:.leading,spacing:3) {
-                    Text(r.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(r.label).font(.subheadline.weight(.semibold)).lineLimit(1)
                     ClockText(date:a.due,size:42)
                     HStack(spacing:7){
                         ForEach(Array(r.missions.prefix(3).enumerated()),id:\.offset){ _,m in
@@ -192,6 +205,7 @@ struct AlarmCard: View {
                     }
                 })).labelsHidden().fixedSize()
                 Menu {
+                    if a.snoozes > 0 && a.due > now { Button("End snooze now",systemImage:"sun.max.fill") { Task { await store.endSnooze(a) } } }
                     Button("Preview",systemImage:"play.fill"){route = .preview(a)}
                     Button("Duplicate",systemImage:"plus.square.on.square"){store.duplicate(a)}
                     if let next = a.togglingSkip(now:now) {
@@ -202,7 +216,7 @@ struct AlarmCard: View {
                     Button("Delete",systemImage:"trash",role:.destructive){deleting = a}
                 } label: { Image(systemName:"ellipsis").frame(width:44,height:36,alignment:.trailing).foregroundStyle(Color.secondary) }
                 .tint(.secondary)
-                .accessibilityLabel("Options for "+r.title)
+                .accessibilityLabel("Options for "+r.name)
             }
         }.padding(.horizontal,18).padding(.vertical,14).background(Color.panel,in:RoundedRectangle(cornerRadius:18,style:.continuous))
     }
@@ -212,35 +226,46 @@ struct Quick: View {
     @EnvironmentObject var store: AlarmStore
     @Environment(\.dismiss) var dismiss
     @State private var minutes = 0
-    @State private var rule = Rule()
+    @State private var rule: Rule
+    init() {
+        var rule = Rule()
+        rule.quick = true; rule.steps = []; rule.snoozeLimit = 0
+        Habits.apply(to:&rule)
+        _rule = State(initialValue:rule)
+    }
     var body: some View {
         NavigationStack {
-            VStack(spacing:22) {
-                Spacer()
-                Text(String(format:"%02d:%02d",minutes/60,minutes%60)).font(.system(size:69,weight:.bold,design:.rounded)).monospacedDigit()
+            VStack(spacing:20) {
+                Spacer(minLength:0)
+                VStack(spacing:4) {
+                    Text(String(format:"%02d:%02d",minutes/60,minutes%60)).font(.system(size:69,weight:.bold,design:.rounded)).monospacedDigit().contentTransition(.numericText())
+                    Text(minutes == 0 ? "Add some time" : "Rings at \(Date().addingTimeInterval(Double(minutes*60)).formatted(date:.omitted,time:.shortened))").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                }
                 Button("Reset"){minutes = 0}.disabled(minutes == 0)
                 LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:3),spacing:10) {
-                    ForEach([1,2,5,10,15,30],id:\.self) { m in
-                        Button("+\(m) min"){minutes = min(1439,minutes+m)}
+                    ForEach([1,5,10,15,30,60],id:\.self) { m in
+                        Button(m == 60 ? "+1 hour" : "+\(m) min"){minutes = min(1440,minutes+m)}
                             .font(.headline).frame(maxWidth:.infinity).frame(height:56).background(Color.panel,in:Capsule()).foregroundStyle(.white)
                     }
                 }
-                Picker("Sound",selection:$rule.tone) {
-                    Text("System").tag(String?.none)
-                    ForEach(["Pulse","Beacon"],id:\.self){Text($0).tag(Optional($0))}
-                }.pickerStyle(.segmented)
-                Toggle("Math mission",isOn:Binding(get:{!rule.steps.isEmpty},set:{rule.steps = $0 ? [Step(.math,count:1)] : []}))
-                Spacer()
-                Button("Start quick alarm"){
+                VStack(spacing:0) {
+                    NavigationLink { SoundSettings(rule:$rule) } label: {
+                        HStack { Text("Sound"); Spacer(); Text(Tones.name(rule.tone)).foregroundStyle(.secondary); Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary) }.foregroundStyle(.white).padding(.vertical,12)
+                    }
+                    Divider()
+                    Toggle("Math mission",isOn:Binding(get:{!rule.steps.isEmpty},set:{rule.steps = $0 ? [Step(.math,count:1)] : []})).padding(.vertical,8)
+                }.padding(.horizontal,16).background(Color.panel,in:RoundedRectangle(cornerRadius:18,style:.continuous))
+                Spacer(minLength:0)
+                Button("Start quick alarm") {
                     let date = Date().addingTimeInterval(Double(minutes*60))
                     rule.hour = Calendar.current.component(.hour,from:date)
                     rule.minute = Calendar.current.component(.minute,from:date)
-                    rule.steps = rule.steps.map { var s = $0; if s.mission == .math { s.count = 1 }; return s }; rule.title = "Quick alarm"
+                    Habits.keep(rule)
                     let new = Occurrence(rule,at:date)
                     dismiss()
                     Task {await store.replace(nil,with:new,event:"Quick alarm")}
                 }.buttonStyle(Primary()).disabled(minutes == 0).opacity(minutes == 0 ? 0.4 : 1)
-            }.padding(22).background(Color.night)
+            }.padding(22).background(Color.night).animation(.snappy(duration:0.2),value:minutes)
             .navigationTitle("Quick alarm").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Close"){dismiss()} }
         }

@@ -46,7 +46,7 @@ struct Challenge: View {
             Image(systemName:"alarm.waves.left.and.right.fill").font(.system(size:52)).foregroundStyle(Color.dawn)
                 .symbolEffect(.pulse,options:.repeating,isActive:!still).accessibilityHidden(true)
             ClockText(date:now,size:84).padding(.top,20)
-            Text(a.rule.title).font(.title3.weight(.semibold)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top,2)
+            Text(a.rule.label).font(.title3.weight(.semibold)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top,2)
             if a.mission != .none {
                 HStack(spacing:8) {
                     ForEach(Array(a.rule.missions.enumerated()),id:\.offset) { _,m in
@@ -72,7 +72,7 @@ struct Challenge: View {
             HStack(alignment:.center) {
                 VStack(alignment:.leading,spacing:0) {
                     ClockText(date:now,size:30)
-                    Text(a.rule.title).font(.footnote.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(a.rule.label).font(.footnote.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if preview { Button("Close") { dismiss() }.buttonStyle(Pill()) }
@@ -124,7 +124,7 @@ struct Challenge: View {
     }
     @ViewBuilder private var snooze: some View {
         if !preview, a.snoozed(now:now) != nil {
-            Button("Snooze \(a.rule.snoozeMinutes) min · \(a.rule.snoozeLimit-a.snoozes) left") { Task { await store.snooze(a) } }.buttonStyle(Secondary())
+            Button("Snooze \(a.rule.snoozeMinutes) min" + (a.snoozesLeft.map { " · \($0) left" } ?? "")) { Task { await store.snooze(a) } }.buttonStyle(Secondary())
         }
     }
     private func passed() {

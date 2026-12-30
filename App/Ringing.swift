@@ -1,4 +1,5 @@
 import AVFoundation
+import MediaPlayer
 import SwiftUI
 import UIKit
 import WakeCore
@@ -11,6 +12,9 @@ import WakeCore
     private var source = ""
     private var occurrence: UUID?
     private var spokenAt = Date.distantPast
+    /// When this occurrence was first heard. The gentle rise and the louder tone count from here.
+    private var began = Date.distantPast
+    private let volume = VolumeHold()
 
     var isPlaying: Bool { player?.isPlaying == true }
     /// The app itself holds the user's attention, so system alerts can wait. Muted media volume means it does not.
@@ -25,27 +29,40 @@ import WakeCore
         case .off:
             guard previous != .off || player != nil else { return }
             halt()
+            volume.release()
             try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
         case .silent:
             if voice.isSpeaking { voice.stopSpeaking(at:.immediate) }
             occurrence = nil
-            if source != "Silence" || !isPlaying { load("Silence",options:.mixWithOthers,volume:1) }
+            volume.release()
+            if source != "Silence" || !isPlaying { load(Bundle.main.url(forResource:"Silence",withExtension:"wav"),name:"Silence",options:.mixWithOthers,volume:1) }
         case .ring,.mission,.hushed:
             guard let a else { return }
-            let tone = a.rule.tone ?? "Pulse", fresh = occurrence != a.id
-            if fresh { spokenAt = Date() }
-            occurrence = a.id
+            let now = Date(), fresh = occurrence != a.id
+            if fresh { began = now; spokenAt = now.addingTimeInterval(-27); occurrence = a.id } // The first words come after three seconds.
+            let loud = a.rule.backupAfter > 0 && now.timeIntervalSince(began) >= Double(a.rule.backupAfter)
+            let tone = loud ? Tones.loudest : a.rule.tone ?? Tones.standard
             let full: Float = next == .ring ? 1 : next == .hushed ? 0 : 0.45
+            // The rise goes on where it was, also after a mission was left alone.
+            let rise = max(0,Double(loud ? 0 : a.rule.gentleSeconds) - now.timeIntervalSince(began))
             if source != tone || !isPlaying {
-                load(tone,options:.duckOthers,volume:0.05)
-                player?.setVolume(full,fadeDuration:fresh && a.rule.crescendo == true ? 30 : 1.2)
-            } else if previous != next { player?.setVolume(full,fadeDuration:0.6) }
-            if next == .hushed { voice.stopSpeaking(at:.immediate) }
-            if a.rule.spoken == true, next != .hushed, fresh || Date().timeIntervalSince(spokenAt) >= 30 {
-                spokenAt = Date()
-                voice.speak(AVSpeechUtterance(string:"\(a.rule.title). \(Date().formatted(date:.omitted,time:.shortened))"))
-            }
+                load(Tones.url(tone),name:tone,options:.duckOthers,volume:next == .hushed ? 0 : 0.05)
+                player?.setVolume(full,fadeDuration:rise > 1 ? rise : 1)
+            } else if previous != next { player?.setVolume(full,fadeDuration:next == .ring && rise > 1 ? rise : 0.6) }
+            guard next != .hushed else { voice.stopSpeaking(at:.immediate); return }
+            if keepsVolume { volume.hold(Float(a.rule.volume)) }
+            if a.rule.vibrate { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
+            if a.rule.speakTime || a.rule.speakLabel { speak(a,at:now) }
         }
+    }
+    private var keepsVolume: Bool { UserDefaults.standard.object(forKey:"keepVolume") as? Bool ?? true }
+    /// Again half a minute after the last words ended.
+    private func speak(_ a: Occurrence, at now: Date) {
+        if voice.isSpeaking { spokenAt = now; return }
+        guard now.timeIntervalSince(spokenAt) >= 30 else { return }
+        spokenAt = now
+        let parts = [a.rule.speakTime ? "It is \(now.formatted(date:.omitted,time:.shortened))." : nil,a.rule.speakLabel ? a.rule.name : nil]
+        voice.speak(AVSpeechUtterance(string:parts.compactMap { $0 }.joined(separator:" ")))
     }
     func reset() { player = nil; source = "" }
     private func halt() {
@@ -53,12 +70,18 @@ import WakeCore
         player?.stop(); player = nil
         source = ""; occurrence = nil
     }
-    private func load(_ name: String, options: AVAudioSession.CategoryOptions, volume: Float) {
-        guard let url = Bundle.main.url(forResource:name,withExtension:"wav") else { return }
+    private func load(_ url: URL?, name: String, options: AVAudioSession.CategoryOptions, volume: Float) {
+        guard let url else { return }
         do {
+            let session = AVAudioSession.sharedInstance()
             // Mixable in both cases. iOS refuses to start a session that interrupts others from the background.
-            try AVAudioSession.sharedInstance().setCategory(.playback,options:options)
-            try AVAudioSession.sharedInstance().setActive(true)
+            try session.setCategory(.playback,options:options)
+            try session.setActive(true)
+            // Forgotten headphones would swallow the alarm. Only this category can be sent to the speaker.
+            if name != "Silence", UserDefaults.standard.object(forKey:"useSpeaker") as? Bool ?? true, session.currentRoute.outputs.contains(where:{ $0.portType != .builtInSpeaker }) {
+                try? session.setCategory(.playAndRecord,options:options.union(.defaultToSpeaker))
+                try? session.overrideOutputAudioPort(.speaker)
+            }
             let next = try AVAudioPlayer(contentsOf:url)
             next.numberOfLoops = -1
             next.volume = volume
@@ -66,6 +89,28 @@ import WakeCore
             player?.stop()
             player = next; source = name
         } catch { reset() } // The next beat retries. AlarmKit backups are unaffected.
+    }
+}
+
+/// Holds the media volume at the level chosen for the alarm and gives the old level back afterwards.
+/// The slider of the system volume view is the only public way to set it.
+@MainActor final class VolumeHold {
+    private let view = MPVolumeView(frame:CGRect(x:-200,y:-200,width:1,height:1))
+    private var before: Float?
+    private var slider: UISlider? { view.subviews.compactMap { $0 as? UISlider }.first }
+    func hold(_ level: Float) {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        if view.superview !== window { window.addSubview(view) }
+        let current = AVAudioSession.sharedInstance().outputVolume
+        if before == nil { before = current }
+        // Louder is fine. Only turning it down is undone.
+        if current < level - 0.02 { slider?.setValue(level,animated:false); slider?.sendActions(for:.touchUpInside) }
+    }
+    func release() {
+        guard let old = before else { return }
+        before = nil
+        slider?.setValue(old,animated:false); slider?.sendActions(for:.touchUpInside)
+        view.removeFromSuperview()
     }
 }
 
@@ -159,16 +204,17 @@ import WakeCore
         if phase.isLocked || !sleep.usesAudio { ringer.apply(handoff.role,for:a) }
 
         if let a, phase.isLocked {
-            if foreground, ringer.isCovering, a.signals.contains(where:{store.alerting.contains($0.id)}) { store.silenceSystemAlert(a) }
+            if foreground, ringer.isCovering, !a.alertIDs.isDisjoint(with:store.alerting) { store.silenceSystemAlert(a) }
             renew(a)
             if !foreground, !handoff.systemAlert, now > store.noticesUntil { store.postNotices(a) }
         }
         plan(phase.isLocked ? 1 : keep.nextCheck)
     }
     private func systemAlert(_ a: Occurrence) -> Bool {
-        a.signals.contains { s in
+        guard a.alertIDs.isDisjoint(with:store.alerting) else { return true }
+        return a.signals.enumerated().contains { i,s in
             let age = now.timeIntervalSince(s.date)
-            return store.alerting.contains(s.id) || (age >= 0 && age < 4 && store.registered.contains(s.id))
+            return age >= 0 && age < 4 && store.registered.contains(i == 0 ? a.mainAlert(at:now) : s.id)
         }
     }
     private func keepAlive() -> KeepAlivePolicy.Decision {

@@ -1,0 +1,137 @@
+import AlarmKit
+import ActivityKit
+import AVFoundation
+import SwiftUI
+import UniformTypeIdentifiers
+import WakeCore
+
+/// Alarm sounds: generated ones in the bundle and the user's own files.
+enum Tones {
+    struct Tone: Identifiable, Hashable { let id: String; let name: String }
+    struct Group: Identifiable { let id: String; let tones: [Tone] }
+    static let standard = "Pulse", loudest = "Beacon"
+    static let groups = [
+        Group(id:"Classic",tones:[.init(id:"Pulse",name:"Pulse"),.init(id:"Bell",name:"Bell"),.init(id:"Clock",name:"Old clock"),.init(id:"Digital",name:"Digital")]),
+        Group(id:"Gentle",tones:[.init(id:"Harp",name:"Harp"),.init(id:"Birds",name:"Birds"),.init(id:"Chimes",name:"Chimes"),.init(id:"Glow",name:"Morning glow")]),
+        Group(id:"Upbeat",tones:[.init(id:"Marimba",name:"Marimba"),.init(id:"March",name:"March"),.init(id:"Arcade",name:"Arcade")]),
+        Group(id:"Loud",tones:[.init(id:"Beacon",name:"Beacon"),.init(id:"Siren",name:"Siren"),.init(id:"Buzzer",name:"Buzzer"),.init(id:"Rooster",name:"Rooster")])
+    ]
+    /// iOS looks for alert sounds that are not in the bundle here.
+    private static let folder = URL.libraryDirectory.appending(path:"Sounds")
+    static var own: [Tone] {
+        ((try? FileManager.default.contentsOfDirectory(atPath:folder.path)) ?? []).filter { $0.hasPrefix("own-") && $0.hasSuffix(".wav") }.sorted()
+            .map { file in let id = String(file.dropLast(4)); return Tone(id:id,name:String(id.dropFirst(4))) }
+    }
+    static func name(_ id: String?) -> String {
+        guard let id else { return "System" }
+        return groups.flatMap(\.tones).first { $0.id == id }?.name ?? (id.hasPrefix("own-") ? String(id.dropFirst(4)) : id)
+    }
+    static func url(_ id: String) -> URL? {
+        let own = folder.appending(path:id + ".wav")
+        if id.hasPrefix("own-"), FileManager.default.fileExists(atPath:own.path) { return own }
+        return Bundle.main.url(forResource:id,withExtension:"wav") ?? Bundle.main.url(forResource:standard,withExtension:"wav")
+    }
+    /// The file name for alerts played by iOS. A deleted sound falls back to the standard one.
+    static func file(_ id: String?) -> String { url(id ?? standard)?.lastPathComponent ?? standard + ".wav" }
+    static func alert(_ id: String?) -> AlertConfiguration.AlertSound { id == nil ? .default : .named(file(id)) }
+
+    /// iOS plays at most 30 seconds, so the first 29 are kept, as uncompressed audio it accepts.
+    static func add(_ source: URL) throws -> String {
+        let access = source.startAccessingSecurityScopedResource()
+        defer { if access { source.stopAccessingSecurityScopedResource() } }
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        let input = try AVAudioFile(forReading:source), format = input.processingFormat
+        let title = source.deletingPathExtension().lastPathComponent.filter { $0.isLetter || $0.isNumber || " -_".contains($0) }.prefix(40)
+        let id = "own-" + (title.isEmpty ? "Sound" : String(title)), target = folder.appending(path:id + ".wav")
+        let settings: [String:Any] = [AVFormatIDKey:kAudioFormatLinearPCM,AVSampleRateKey:format.sampleRate,AVNumberOfChannelsKey:format.channelCount,AVLinearPCMBitDepthKey:16,AVLinearPCMIsFloatKey:false]
+        try? FileManager.default.removeItem(at:target)
+        let output = try AVAudioFile(forWriting:target,settings:settings,commonFormat:format.commonFormat,interleaved:format.isInterleaved)
+        var left = AVAudioFrameCount(min(Double(input.length),format.sampleRate*29))
+        guard let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:16384), left > 0 else { throw CocoaError(.fileReadCorruptFile) }
+        while left > 0 {
+            try input.read(into:buffer,frameCount:min(left,16384))
+            guard buffer.frameLength > 0 else { break }
+            try output.write(from:buffer)
+            left -= min(left,buffer.frameLength)
+        }
+        return id
+    }
+    static func remove(_ id: String) { try? FileManager.default.removeItem(at:folder.appending(path:id + ".wav")) }
+}
+
+/// Plays a sound at the alarm's volume while it is being chosen.
+@MainActor final class Sampler: ObservableObject {
+    @Published private(set) var playing: String?
+    private var player: AVAudioPlayer?
+    func toggle(_ id: String, volume: Double) {
+        if playing == id { return stop() }
+        guard AlarmStore.shared.locked == nil, let url = Tones.url(id) else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback,options:.duckOthers)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player = try? AVAudioPlayer(contentsOf:url)
+        player?.numberOfLoops = -1; player?.volume = Float(volume)
+        playing = player?.play() == true ? id : nil
+    }
+    func adjust(_ volume: Double) { player?.volume = Float(volume) }
+    func stop() {
+        guard playing != nil else { return }
+        player?.stop(); player = nil; playing = nil
+        if !SleepTracker.shared.usesAudio && AlarmStore.shared.locked == nil { try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation) }
+    }
+}
+
+struct SoundSettings: View {
+    @Binding var rule: Rule
+    @StateObject private var sampler = Sampler()
+    @State private var own = Tones.own
+    @State private var importing = false
+    @State private var issue: String?
+    var body: some View {
+        Form {
+            Section {
+                HStack {
+                    Image(systemName:"speaker.fill").foregroundStyle(.secondary)
+                    Slider(value:$rule.volume,in:0.1...1) { Text("Volume") }.onChange(of:rule.volume) { _,value in sampler.adjust(value) }
+                    Image(systemName:"speaker.wave.3.fill").foregroundStyle(.secondary)
+                }
+                Toggle("Vibration",isOn:$rule.vibrate)
+                Picker("Gentle wake-up",selection:$rule.gentleSeconds) {
+                    Text("Off").tag(0)
+                    ForEach(Rule.gentleDurations,id:\.self) { Text($0 < 60 ? "\($0) seconds" : $0 == 60 ? "1 minute" : "\($0/60) minutes").tag($0) }
+                }
+            } footer: { Text("Gentle wake-up raises the volume slowly. The system alert that appears when Daybreak is closed always plays at full volume.") }
+            Section {
+                Toggle("Louder after \(Rule.backupDelay) seconds",isOn:Binding(get:{ rule.backupAfter > 0 },set:{ rule.backupAfter = $0 ? Rule.backupDelay : 0 }))
+                Toggle("Say the time",isOn:$rule.speakTime)
+                Toggle("Say the label",isOn:$rule.speakLabel).disabled(rule.title.isEmpty)
+            } header: { Text("Extra help") }
+            Section("Your sounds") {
+                ForEach(own) { row($0.id,$0.name) }.onDelete { set in
+                    for i in set { if rule.tone == own[i].id { rule.tone = Tones.standard }; Tones.remove(own[i].id) }
+                    own = Tones.own
+                }
+                Button("Add an audio file",systemImage:"plus.circle.fill") { importing = true }
+            }
+            ForEach(Tones.groups) { group in Section(group.id) { ForEach(group.tones) { row($0.id,$0.name) } } }
+            Section { row(nil,"System alarm sound") } footer: { Text("Daybreak plays \(Tones.name(Tones.standard)) instead while it is open.") }
+        }
+        .scrollContentBackground(.hidden).background(Color.night).navigationTitle("Sound")
+        .onDisappear { sampler.stop() }
+        .fileImporter(isPresented:$importing,allowedContentTypes:[.audio]) { result in
+            do { rule.tone = try Tones.add(result.get()); own = Tones.own } catch { issue = error.localizedDescription }
+        }
+        .alert("This sound cannot be used",isPresented:Binding(get:{ issue != nil },set:{ if !$0 { issue = nil } })) { Button("OK"){} } message:{ Text(issue ?? "") }
+    }
+    private func row(_ id: String?,_ name: String) -> some View {
+        HStack {
+            Button { rule.tone = id; if let id, sampler.playing != id { sampler.toggle(id,volume:rule.volume) } else if id == nil { sampler.stop() } } label: {
+                HStack {
+                    Image(systemName:rule.tone == id ? "checkmark.circle.fill" : "circle").foregroundStyle(rule.tone == id ? Color.dawn : .secondary)
+                    Text(name).foregroundStyle(.white)
+                    Spacer()
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityAddTraits(rule.tone == id ? .isSelected : [])
+            if let id { Button { sampler.toggle(id,volume:rule.volume) } label: { Image(systemName:sampler.playing == id ? "stop.circle.fill" : "play.circle.fill").font(.title2) }.buttonStyle(.borderless).accessibilityLabel(sampler.playing == id ? "Stop \(name)" : "Play \(name)") }
+        }
+    }
+}

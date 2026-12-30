@@ -1,0 +1,218 @@
+import SwiftUI
+import PhotosUI
+import WakeCore
+
+/// The settings a new alarm starts from: whatever was used last, kept apart for normal and quick alarms.
+enum Habits {
+    private struct Kept: Codable { var tone: String?; var volume: Double; var vibrate: Bool; var gentleSeconds: Int; var snoozeMinutes: Int; var snoozeLimit: Int }
+    static func apply(to rule: inout Rule) {
+        guard let data = UserDefaults.standard.data(forKey:rule.quick ? "lastQuick" : "lastAlarm"), let k = try? JSONDecoder().decode(Kept.self,from:data) else { return }
+        rule.tone = k.tone; rule.volume = k.volume; rule.vibrate = k.vibrate; rule.gentleSeconds = k.gentleSeconds
+        if !rule.quick { rule.snoozeMinutes = k.snoozeMinutes; rule.snoozeLimit = k.snoozeLimit }
+    }
+    static func keep(_ r: Rule) {
+        let kept = Kept(tone:r.tone,volume:r.volume,vibrate:r.vibrate,gentleSeconds:r.gentleSeconds,snoozeMinutes:r.snoozeMinutes,snoozeLimit:r.snoozeLimit)
+        UserDefaults.standard.set(try? JSONEncoder().encode(kept),forKey:r.quick ? "lastQuick" : "lastAlarm")
+    }
+}
+
+/// "7 h 32 min", or whole days beyond the first.
+func until(_ date: Date, from now: Date) -> String {
+    let minutes = Int((date.timeIntervalSince(now)/60).rounded(.up))
+    if minutes < 1 { return "less than a minute" }
+    if minutes > 1440 { let days = minutes/1440; return days == 1 ? "1 day" : "\(days) days" }
+    let parts = [minutes/60 > 0 ? "\(minutes/60) h" : nil,minutes%60 > 0 ? "\(minutes%60) min" : nil]
+    return parts.compactMap { $0 }.joined(separator:" ")
+}
+
+struct Editor: View {
+    let old: Occurrence?
+    @EnvironmentObject var store: AlarmStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var r: Rule
+    @State private var time: Date
+    @State private var picker = false
+    @State private var editing: Step?
+    @State private var issue: String?
+    @State private var leaving = false
+    @State private var deleting = false
+    @State private var wallpaper: PhotosPickerItem?
+    @State private var hasWallpaper = false
+    private let original: Rule
+    private let first: Date
+
+    init(old: Occurrence?) {
+        self.old = old
+        var rule = old?.rule ?? Rule()
+        if old == nil {
+            rule.steps = []
+            rule.weekdays = Set(1...7)
+            Habits.apply(to:&rule)
+            let retry = UserDefaults.standard.integer(forKey:"retryDefault")
+            if retry > 0 { rule.retrySeconds = retry }
+        }
+        let calendar = Calendar.current
+        first = old.map { calendar.date(bySettingHour:$0.rule.hour,minute:$0.rule.minute,second:0,of:Date()) ?? $0.due } ?? Date().addingTimeInterval(60)
+        original = rule
+        _r = State(initialValue:rule)
+        _time = State(initialValue:first)
+        _hasWallpaper = State(initialValue:FileManager.default.fileExists(atPath:backgroundURL(rule.id).path))
+    }
+    /// The rule with the chosen clock time.
+    private var draft: Rule {
+        var rule = r
+        rule.hour = Calendar.current.component(.hour,from:time)
+        rule.minute = Calendar.current.component(.minute,from:time)
+        rule.title = rule.title.trimmingCharacters(in:.whitespaces)
+        rule.enabled = true
+        return rule
+    }
+    private var changed: Bool { r != original || time != first }
+    var body: some View {
+        NavigationStack {
+            Form {
+                VStack(spacing:2) {
+                    DatePicker("Time",selection:$time,displayedComponents:.hourAndMinute).datePickerStyle(.wheel).labelsHidden().frame(maxWidth:.infinity,maxHeight:168).clipped()
+                    Ticking { now in
+                        if let date = draft.next(after:now) { Text("Rings in \(until(date,from:now))").font(.footnote.weight(.semibold)).foregroundStyle(Color.dawn).contentTransition(.numericText()).accessibilityIdentifier("ringsIn") }
+                    }
+                }
+                HStack(spacing:12) {
+                    EmojiField(emoji:$r.emoji)
+                    TextField("Alarm label",text:$r.title).onChange(of:r.title) { _,text in if text.count > 30 { r.title = String(text.prefix(30)) } }
+                }
+                repeatDays
+                missions
+                Section {
+                    NavigationLink { SoundSettings(rule:$r) } label: { LabeledContent("Sound",value:Tones.name(r.tone)) }
+                    NavigationLink { SnoozeSettings(rule:$r) } label: {
+                        LabeledContent("Snooze",value:r.snoozeLimit == 0 ? "Off" : "\(r.snoozeMinutes) min, \(r.snoozeLimit < 0 ? "no limit" : "\(r.snoozeLimit)×")")
+                    }
+                    Picker("Wake Up Check",selection:$r.checkMinutes) {
+                        Text("Off").tag(0)
+                        ForEach(Set(Rule.checkIntervals + [r.checkMinutes]).filter { $0 > 0 }.sorted(),id:\.self) { Text("After \($0) min").tag($0) }
+                    }
+                } footer: {
+                    if r.checkMinutes > 0 { Text("Daybreak asks whether you are awake. Without an answer in \(Occurrence.checkWindow) seconds the alarm rings again, until you confirm.") }
+                }
+                Section {
+                    PhotosPicker(hasWallpaper ? "Change background" : "Add background",selection:$wallpaper,matching:.images)
+                    if hasWallpaper { Button("Remove background",role:.destructive) { try? FileManager.default.removeItem(at:backgroundURL(r.id)); hasWallpaper = false; wallpaper = nil } }
+                }
+                if old != nil { Section { Button("Delete alarm",role:.destructive) { deleting = true }.frame(maxWidth:.infinity) } }
+            }.listSectionSpacing(10).contentMargins(.top,8,for:.scrollContent).scrollContentBackground(.hidden).background(Color.night)
+            .navigationTitle(old == nil ? "Add alarm" : "Edit alarm").navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented:$picker) { MissionPicker { r.steps.append($0) } }
+            .navigationDestination(item:$editing) { step in
+                StepEditor(step:step,action:"Done") { changed in
+                    if let i = r.steps.firstIndex(where:{$0.id == changed.id}) { r.steps[i] = changed }
+                    editing = nil
+                }
+            }
+            #if targetEnvironment(simulator)
+            .onReceive(NotificationCenter.default.publisher(for:.init("demo"))) { _ in picker = true }
+            #endif
+            .onChange(of:wallpaper) { _,pick in Task { await keep(pick) } }
+            .alert("Check your alarm",isPresented:Binding(get:{ issue != nil },set:{ if !$0 { issue = nil } })) { Button("OK"){} } message:{ Text(issue ?? "") }
+            .confirmationDialog("Discard your changes?",isPresented:$leaving,titleVisibility:.visible) { Button("Discard",role:.destructive) { dismiss() } }
+            .confirmationDialog("Delete this alarm?",isPresented:$deleting,titleVisibility:.visible) {
+                Button("Delete",role:.destructive) { dismiss(); Task { await store.replace(old,with:nil,event:"Deleted") } }
+            }
+            .interactiveDismissDisabled(changed)
+            .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { if changed { leaving = true } else { dismiss() } } } }
+            .safeAreaInset(edge:.bottom) {
+                Button("Save") { save() }.buttonStyle(Primary()).padding(.horizontal,18).padding(.vertical,8).background(Color.night)
+            }
+        }
+    }
+    private func save() {
+        if let problem = r.steps.compactMap(\.issue).first { issue = problem; return }
+        let rule = draft
+        guard let date = rule.next(after:Date()) else { return }
+        Habits.keep(rule)
+        dismiss()
+        Task { await store.replace(old,with:Occurrence(rule,at:date),event:"Saved") }
+    }
+    private func keep(_ pick: PhotosPickerItem?) async {
+        guard let pick else { return }
+        do {
+            guard let data = try await pick.loadTransferable(type:Data.self), let image = UIImage(data:data)?.preparingThumbnail(of:CGSize(width:1440,height:2560)),
+                  let bytes = image.jpegData(compressionQuality:0.8) else { throw CocoaError(.fileReadCorruptFile) }
+            // The lock screen can appear before the first unlock of the day.
+            try bytes.write(to:backgroundURL(r.id),options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+            hasWallpaper = true
+        } catch { issue = "This picture cannot be used. " + error.localizedDescription }
+    }
+    private var repeatDays: some View {
+        Section {
+            HStack {
+                ForEach(0..<7,id:\.self) { offset in
+                    let d = (Calendar.current.firstWeekday - 1 + offset) % 7 + 1
+                    Button { if !r.weekdays.insert(d).inserted { r.weekdays.remove(d) } } label: {
+                        Text(Calendar.current.veryShortWeekdaySymbols[d-1]).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:36)
+                            .background(r.weekdays.contains(d) ? Color.dawn : .clear,in:Circle())
+                    }.buttonStyle(.plain).accessibilityLabel(Calendar.current.weekdaySymbols[d-1]).accessibilityAddTraits(r.weekdays.contains(d) ? .isSelected : [])
+                }
+            }
+            Toggle("Every day",isOn:Binding(get:{ r.weekdays.count == 7 },set:{ r.weekdays = $0 ? Set(1...7) : [] }))
+        } header: { Text("Repeat") } footer: { if r.weekdays.isEmpty { Text("Rings once and then switches itself off.") } }
+    }
+    private var missions: some View {
+        Section {
+            ForEach(r.steps) { step in
+                Button { editing = step } label: {
+                    HStack(spacing:12) {
+                        Image(systemName:step.mission.symbol).foregroundStyle(step.mission.color).frame(width:36,height:36).background(step.mission.color.opacity(0.15),in:RoundedRectangle(cornerRadius:10,style:.continuous))
+                        VStack(alignment:.leading,spacing:1) {
+                            Text(step.mission.name).foregroundStyle(.white)
+                            Text(step.detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            .onMove { r.steps.move(fromOffsets:$0,toOffset:$1) }.onDelete { r.steps.remove(atOffsets:$0) }
+            if r.steps.count < Rule.maxSteps { Button("Add mission",systemImage:"plus.circle.fill") { picker = true } }
+        } header: {
+            HStack { Text("Missions"); Spacer(); if r.steps.count > 1 { EditButton().font(.footnote) } }
+        } footer: { if r.steps.isEmpty { Text("Without a mission the alarm stops with one tap.") } }
+    }
+}
+
+/// One emoji in front of the label. The emoji keyboard cannot be requested, so anything else is ignored.
+struct EmojiField: View {
+    @Binding var emoji: String?
+    @State private var text = ""
+    var body: some View {
+        TextField("🙂",text:$text).multilineTextAlignment(.center).frame(width:44,height:36).background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:10,style:.continuous))
+            .accessibilityLabel("Emoji")
+            .onAppear { text = emoji ?? "" }
+            .onChange(of:text) { _,value in
+                let last = value.last.flatMap { c in c.unicodeScalars.contains { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && c.unicodeScalars.count > 1) } ? String(c) : nil }
+                emoji = last
+                if text != last ?? "" { text = last ?? "" }
+            }
+    }
+}
+
+struct SnoozeSettings: View {
+    @Binding var rule: Rule
+    var body: some View {
+        Form {
+            Section { Toggle("Snooze",isOn:Binding(get:{ rule.snoozeLimit != 0 },set:{ rule.snoozeLimit = $0 ? 3 : 0 })) }
+            if rule.snoozeLimit != 0 {
+                Section("Interval") {
+                    Picker("Interval",selection:$rule.snoozeMinutes) {
+                        ForEach(Set(Rule.snoozeIntervals + [rule.snoozeMinutes]).sorted(),id:\.self) { Text($0 == 1 ? "1 minute" : "\($0) minutes").tag($0) }
+                    }.pickerStyle(.inline).labelsHidden()
+                }
+                Section("How often") {
+                    Picker("How often",selection:$rule.snoozeLimit) {
+                        ForEach(Rule.snoozeLimits + (Rule.snoozeLimits.contains(rule.snoozeLimit) ? [] : [rule.snoozeLimit]),id:\.self) { Text($0 < 0 ? "No limit" : $0 == 1 ? "Once" : "\($0) times").tag($0) }
+                    }.pickerStyle(.inline).labelsHidden()
+                }
+            }
+        }.scrollContentBackground(.hidden).background(Color.night).navigationTitle("Snooze")
+    }
+}
