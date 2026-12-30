@@ -116,7 +116,9 @@ final class Database {
     private(set) var renewAfter = Date.distantPast
     private var db: Database?
     private var tail: Task<Void,Never>?
-    private let manager = AlarmManager.shared
+    private var reading = false, readAgain = false
+    /// False until the system's alerts were read once, so nothing is called missing too early.
+    private var hasRead = false
     var current: Occurrence? { data.alarms.first { $0.id == active } }
     /// The occurrence the app is locked to, if any.
     var locked: Occurrence? { current.flatMap { $0.phase(at:Date()).isLocked ? $0 : nil } }
@@ -188,24 +190,36 @@ final class Database {
         let next = data.alarms.filter { $0.phase(at:now) != .scheduled }.min { $0.due < $1.due }?.id
         if active != next { active = next }
     }
+    /// Reads the system's alerts soon. Repeated calls while a read is under way are answered by one more.
     func refresh() {
+        guard !reading else { readAgain = true; return }
+        reading = true
+        Task {
+            await reload()
+            reading = false
+            if readAgain { readAgain = false; refresh() }
+        }
+    }
+    private func reload() async {
         guard !isolated else { return }
         do {
-            let alarms = try manager.alarms
-            let ids = Set(alarms.map(\.id))
+            let states = try await Offstage.states()
+            let ids = Set(states.keys), sounding = Set(states.filter { $0.value == .alerting }.keys)
             if registered != ids { registered = ids }
-            alerting = Set(alarms.filter { $0.state == .alerting }.map(\.id))
             let extra = ids.subtracting(Roster.owned(data.alarms,at:Date())).count
             if strays != extra { strays = extra }
+            let changed = alerting != sounding || !hasRead
+            alerting = sounding; hasRead = true
+            if changed { Conductor.shared.beat() } else { tick() }
         } catch {
             if !registered.isEmpty { message = error.localizedDescription }
             registered = []; alerting = []
+            tick()
         }
-        tick()
     }
     /// True when an alert that should be registered is not.
     func isIncomplete(_ a: Occurrence, now: Date) -> Bool {
-        guard a.rule.enabled, a.due > now else { return false }
+        guard a.rule.enabled, a.due > now, hasRead || isolated else { return false }
         return !registered.contains(a.mainAlert(at:now)) || a.signals.contains { $0.date > now && wanted.contains($0.id) && !registered.contains($0.id) }
     }
     /// Makes the system match the ledger: strays go first, then the least important alerts if space is short, then new alerts are
@@ -214,25 +228,25 @@ final class Database {
         guard !isolated, db != nil else { return }
         for _ in 0..<4 {
             let now = Date()
-            var live = Dictionary(uniqueKeysWithValues:try manager.alarms.map { ($0.id,$0.state) })
+            var live = try await Offstage.states()
             let owned = Roster.owned(data.alarms,at:now)
             // A refusal here is found again next time, because the alert is still a stray.
             for (id,state) in live where !owned.contains(id) {
-                if (try? state == .alerting ? manager.stop(id:id) : manager.cancel(id:id)) != nil { live[id] = nil }
+                if await Offstage.end(id,sounding:state == .alerting) { live[id] = nil }
             }
             // A weekly alert stays registered after its day is done, so its sound has to be ended separately.
             for a in data.alarms where !a.phase(at:now).isLocked && a.due.timeIntervalSince(now) > 5 {
-                if let id = a.weekly, live[id] == .alerting { try? manager.stop(id:id) }
+                if let id = a.weekly, live[id] == .alerting { await Offstage.end(id,sounding:true) }
             }
             let ranked = Roster.ranked(data.alarms,at:now)
             guard !ranked.isEmpty else { wanted = []; return }
-            if manager.authorizationState != .authorized {
-                guard asking, try await manager.requestAuthorization() == .authorized else { throw Problem.denied }
+            if await !Offstage.isAuthorized() {
+                guard asking, try await AlarmManager.shared.requestAuthorization() == .authorized else { throw Problem.denied }
             }
             let chosen = ranked.prefix(capacity)
             wanted = Set(chosen.map(\.signal.id))
             for alert in ranked.dropFirst(capacity) where live[alert.signal.id] == .scheduled {
-                if (try? manager.cancel(id:alert.signal.id)) != nil { live[alert.signal.id] = nil }
+                if await Offstage.end(alert.signal.id,sounding:false) { live[alert.signal.id] = nil }
             }
             var refused = false, failure: Error?
             for alert in chosen where live[alert.signal.id] == nil && alert.signal.date > Date() {
@@ -245,16 +259,16 @@ final class Database {
                 return
             }
             // Fit within what the phone accepted and try again, giving up the lowest ranks.
-            let room = try manager.alarms.filter { $0.state == .scheduled }.count
+            let room = try await Offstage.states().values.filter { $0 == .scheduled }.count
             capacity = max(1,min(capacity - 1,room))
         }
-        refresh()
+        await reload()
         if data.alarms.contains(where:{ $0.rule.enabled && $0.due > Date() && !registered.contains($0.mainAlert(at:Date())) }) { throw Problem.full }
     }
     /// Matches the system to the ledger without asking for permission.
     func sync() async {
         await serial { [self] in
-            guard manager.authorizationState == .authorized else { return }
+            guard await Offstage.isAuthorized() else { return }
             do { try await reconcile() } catch { message = "\(error.localizedDescription) Check scheduled alerts and retry." }
             refresh()
         }
@@ -271,7 +285,7 @@ final class Database {
         let schedule: Alarm.Schedule = alert.isWeekly
             ? .relative(.init(time:.init(hour:a.rule.hour,minute:a.rule.minute),repeats:.weekly(a.rule.weekdays.sorted().map { Self.weekdays[$0-1] }))) : .fixed(s.date)
         let config = AlarmManager.AlarmConfiguration.alarm(schedule:schedule,attributes:attributes,stopIntent:StopSignal(s.id),secondaryIntent:OpenMission(s.id),sound:Tones.alert(tone))
-        _ = try await manager.schedule(id:s.id,configuration:config)
+        _ = try await AlarmManager.shared.schedule(id:s.id,configuration:config)
     }
     private func promptCheck(_ a: Occurrence) {
         guard !isolated, let when = a.checkAt, when > Date() else { return }
@@ -460,8 +474,11 @@ extension AlarmStore {
     }
     /// The in-app ringer is audible, so the system alert for the same alarm can end.
     func silenceSystemAlert(_ a: Occurrence) {
-        for id in a.alertIDs.intersection(alerting) { try? manager.stop(id:id) }
-        refresh()
+        let ids = a.alertIDs.intersection(alerting)
+        Task {
+            for id in ids { await Offstage.end(id,sounding:true) }
+            refresh()
+        }
     }
 }
 

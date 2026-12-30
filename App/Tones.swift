@@ -66,17 +66,30 @@ enum Tones {
     func toggle(_ id: String, volume: Double) {
         if playing == id { return stop() }
         guard AlarmStore.shared.locked == nil, let url = Tones.url(id) else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback,options:.duckOthers)
-        try? AVAudioSession.sharedInstance().setActive(true)
-        player = try? AVAudioPlayer(contentsOf:url)
-        player?.numberOfLoops = -1; player?.volume = Float(volume)
-        playing = player?.play() == true ? id : nil
+        playing = id
+        Task {
+            let next = try? await Offstage.sound {
+                try AVAudioSession.sharedInstance().setCategory(.playback,options:.duckOthers)
+                try AVAudioSession.sharedInstance().setActive(true)
+                let next = try AVAudioPlayer(contentsOf:url)
+                next.numberOfLoops = -1; next.volume = Float(volume)
+                next.play()
+                return next
+            }
+            // Something else may have been tapped, or an alarm may have started.
+            guard playing == id, AlarmStore.shared.locked == nil, let next else { next?.stop(); if playing == id { playing = nil }; return }
+            player?.stop(); player = next
+        }
     }
     func adjust(_ volume: Double) { player?.volume = Float(volume) }
     func stop() {
         guard playing != nil else { return }
-        player?.stop(); player = nil; playing = nil
-        if !SleepTracker.shared.usesAudio && AlarmStore.shared.locked == nil { try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation) }
+        let old = player, quiet = !SleepTracker.shared.usesAudio && AlarmStore.shared.locked == nil
+        player = nil; playing = nil
+        Offstage.audio.async {
+            old?.stop()
+            if quiet { try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation) }
+        }
     }
 }
 

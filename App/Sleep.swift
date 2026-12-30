@@ -137,7 +137,7 @@ import WakeCore
     private func stopSound() { player?.stop(); player = nil; playing = nil }
     private func release() {
         guard store.locked == nil else { return }
-        try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
+        Offstage.audio.async { try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation) }
     }
 }
 

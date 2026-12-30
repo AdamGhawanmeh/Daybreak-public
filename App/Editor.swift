@@ -6,7 +6,7 @@ import WakeCore
 enum Habits {
     private struct Kept: Codable { var tone: String?; var volume: Double; var vibrate: Bool; var gentleSeconds: Int; var snoozeMinutes: Int; var snoozeLimit: Int }
     static func apply(to rule: inout Rule) {
-        guard let data = UserDefaults.standard.data(forKey:rule.quick ? "lastQuick" : "lastAlarm"), let k = try? JSONDecoder().decode(Kept.self,from:data) else { return }
+        guard let data = UserDefaults.standard.data(forKey:rule.quick ? "lastQuick" : "lastAlarm"), let k = try? JSONDecoder().decode(Kept.self,from:data) else { rule.tone = Tones.standard; return }
         rule.tone = k.tone; rule.volume = k.volume; rule.vibrate = k.vibrate; rule.gentleSeconds = k.gentleSeconds
         if !rule.quick { rule.snoozeMinutes = k.snoozeMinutes; rule.snoozeLimit = k.snoozeLimit }
     }

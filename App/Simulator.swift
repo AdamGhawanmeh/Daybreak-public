@@ -33,7 +33,7 @@ extension AlarmStore {
             let movement = levels.enumerated().map { i,level in level > 43 ? 4 + i*7 % 22 : i % 41 == 0 ? 1 : 0 }
             return Session(start:start,end:start.addingTimeInterval(Double(minutes*60)),levels:back == 5 ? nil : levels,movement:back == 5 ? nil : movement)
         }
-        registered = Set(rows.flatMap { $0.signals.map(\.id) })
+        registered = rows.reduce(into:[]) { $0.formUnion($1.alertIDs) }
         return rows[0]
     }
     /// UI tests only: a real, persisted and registered alarm a given number of seconds away.

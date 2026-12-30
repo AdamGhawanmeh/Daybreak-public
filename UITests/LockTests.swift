@@ -142,8 +142,8 @@ final class LockTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout:5))
         solve()
         XCTAssertTrue(app.staticTexts["How do you feel?"].waitForExistence(timeout:8))
-        // Tomorrow has the alarm, 3 retries and 8 reserves. The day after has 4 alerts, the next six days 1 each.
-        expectSignals(22,"only the coming days remain")
+        // One weekly alert for all days, 3 retries and 8 reserves for tomorrow, 3 retries for the day after.
+        expectSignals(15,"only the coming days remain")
         app.tabBars.buttons["Report"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Not finished'")).firstMatch.waitForExistence(timeout:5))
         deleteAlarm()
@@ -203,7 +203,7 @@ final class LockTests: XCTestCase {
         capture("editor")
         app.buttons["Save"].tap()
         allowPrompts(8)
-        XCTAssertTrue(app.buttons["Options for Wake up"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.buttons["Options for Alarm"].waitForExistence(timeout:8))
         capture("saved")
     }
 
