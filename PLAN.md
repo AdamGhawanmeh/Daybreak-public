@@ -7,10 +7,11 @@ Status: `[x]` finished and checked by CI, `[~]` written but not yet checked, `[ 
 
 ## 0.5 (main)
 - [x] Both packages built and verified (build 6)
-- [ ] Known problem: the screen can freeze when an alarm comes due while Daybreak is open. Seen in a simulator recording. The fix is in 0.6.
+- [ ] Known problem: the screen can freeze when an alarm comes due while Daybreak is open. Seen in the simulator on 0.5 and again on 0.7, so moving audio off the main thread in 0.6 was not enough.
+- [~] Since then alarm changes are answered at a limited rate. `testRingsOnScreenEveryTime` repeats the moment five times, and `pulse.txt` in its evidence shows how long the main thread took to answer.
 
 ## 0.6 Missions (`v0.6`)
-- [~] Audio and AlarmKit calls off the main thread, so the ringing screen always appears
+- [~] Audio and AlarmKit calls off the main thread
 - [~] Several missions per alarm, each with its own amount, difficulty and settings
 - [~] Item hunt, say it on beat, steps, barcode, shake, photo, squats, memory, typing, math, missing symbol
 - [~] A mission left alone rings again; silence during missions
