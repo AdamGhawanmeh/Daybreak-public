@@ -43,6 +43,7 @@ struct Dashboard: View {
     @State private var route: Route?
     @State private var tab = 0
     @State private var finished = false
+    @State private var welcoming = Onboarding.isDue
     var body: some View {
         ZStack {
             TabView(selection:$tab) {
@@ -51,7 +52,7 @@ struct Dashboard: View {
                 Ticking { TodayView(tab:$tab,now:$0.minute) }.tag(2).tabItem{Label("Today",systemImage:"sun.max.fill")}
                 ReportPage().tag(3).tabItem{Label("Report",systemImage:"chart.bar.fill")}
                 SettingsPage().tag(4).tabItem{Label("Settings",systemImage:"gearshape.fill")}
-            }.disabled(store.active != nil).accessibilityHidden(store.active != nil || finished)
+            }.disabled(store.active != nil || welcoming).accessibilityHidden(store.active != nil || finished || welcoming)
             .sheet(item:$route){ item in
                 switch item {
                 case .quick: Quick()
@@ -64,6 +65,9 @@ struct Dashboard: View {
                 Ticking { Challenge(a:a,now:$0) }.id(a.id).zIndex(1).accessibilityAddTraits(.isModal)
                     .transition(still ? .opacity : .opacity.combined(with:.scale(scale:1.04)))
             }
+            if welcoming && store.active == nil {
+                OnboardingView { Onboarding.close(); welcoming = false }.zIndex(1).accessibilityAddTraits(.isModal).transition(.opacity)
+            }
             // Shown after the alarm is already finished, so it cannot hold up the cancellation of its alerts.
             if finished && store.active == nil {
                 VStack(spacing:16) {
@@ -74,7 +78,7 @@ struct Dashboard: View {
                 .transition(.opacity).accessibilityElement(children:.combine)
             }
         }
-        .animation(.smooth(duration:0.4),value:store.active).animation(.smooth(duration:0.35),value:finished)
+        .animation(.smooth(duration:0.4),value:store.active).animation(.smooth(duration:0.35),value:finished).animation(.smooth(duration:0.35),value:welcoming)
         .sensoryFeedback(.success,trigger:finished) { _,now in now }
         .task(id:finished) {
             guard finished else { return }
@@ -99,6 +103,7 @@ struct Dashboard: View {
         .onChange(of:store.completed) { _, completed in
             if completed { tab = 2; finished = true; store.completed = false }
         }
+        .onChange(of:store.data.alarms.isEmpty) { _,empty in if !empty && welcoming { Onboarding.close(); welcoming = false } }
         .onOpenURL { url in if url.host == "quick" && store.active == nil {tab = 0; route = .quick} }
         .onChange(of:store.active) { _, value in if value != nil { route = nil } }
         .alert("Daybreak",isPresented:Binding(get:{store.message != nil},set:{if !$0 {store.message = nil}})) { Button("OK"){} } message:{Text(store.message ?? "")}
