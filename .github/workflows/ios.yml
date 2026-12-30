@@ -42,13 +42,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: leaving, tests: testMissionSurvivesLeavingAndForceClose }
-          - { name: force-close, tests: testBackupRingsAfterForceClose }
-          - { name: next-day, tests: testUnfinishedDayDoesNotBlockTheNext }
-          - { name: missions, tests: testIdleMissionRingsAgain testBuildAnAlarm }
-          - { name: limits-and-reports, tests: testLimitedRoomKeepsTheMostImportantAlerts testNightDetail }
+          # Two groups, because Mac runners are scarce and each one compiles the app first.
+          - { name: ringing, tests: testMissionSurvivesLeavingAndForceClose testBackupRingsAfterForceClose testUnfinishedDayDoesNotBlockTheNext }
+          - { name: editing, tests: testIdleMissionRingsAgain testBuildAnAlarm testLimitedRoomKeepsTheMostImportantAlerts testNightDetail }
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen

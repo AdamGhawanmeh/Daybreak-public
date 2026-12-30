@@ -158,7 +158,7 @@ struct MissionStage: View {
             case .barcode: CodeMission(codes:step.codes,pass:pass)
             case .hunt: HuntMission(step:step,pass:pass)
             case .photo: PhotoMission(id:step.id,pass:pass)
-            case .beat: Beat(pass:pass)
+            case .beat: Beat(step:step,pass:pass)
             case .none: EmptyView()
             }
         }
@@ -236,20 +236,21 @@ struct Mover: View {
             Spacer(minLength:0)
             ZStack {
                 Circle().stroke(step.mission.color.opacity(0.16),lineWidth:16)
-                Circle().trim(from:0,to:Double(motion.count)/Double(max(1,step.count))).stroke(step.mission.color,style:StrokeStyle(lineWidth:16,lineCap:.round)).rotationEffect(.degrees(-90))
+                Circle().trim(from:0,to:Double(max(0,motion.count))/Double(max(1,step.count))).stroke(step.mission.color,style:StrokeStyle(lineWidth:16,lineCap:.round)).rotationEffect(.degrees(-90))
                 VStack(spacing:4) {
                     Image(systemName:step.mission.symbol).font(.title).foregroundStyle(step.mission.color)
                     Text(String(left)).font(.system(size:76,weight:.bold,design:.rounded)).monospacedDigit().contentTransition(.numericText(countsDown:true)).accessibilityIdentifier("left")
                     Text("left").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 }
             }.frame(width:250,height:250).accessibilityElement(children:.combine)
-            Text(motion.problem ?? hint).font(.title3.bold()).multilineTextAlignment(.center)
+            Text(motion.problem ?? motion.notice ?? hint).font(.title3.bold()).multilineTextAlignment(.center)
             Spacer(minLength:0)
         }
         .animation(.snappy(duration:0.25),value:motion.count).sensoryFeedback(.impact,trigger:motion.count)
         .onAppear { motion.start(step) }.onDisappear { motion.stop() }
-        .onChange(of:motion.count) { _,count in
-            Watcher.shared.touch()
+        .sensoryFeedback(.warning,trigger:motion.notice) { _,now in now != nil }
+        .onChange(of:motion.count) { old,count in
+            if count > old { Watcher.shared.touch() }
             if count >= step.count { motion.stop(); Task { try? await Task.sleep(for:.milliseconds(500)); pass() } }
         }
     }
@@ -278,6 +279,7 @@ struct PhotoMission: View {
                 catch { note = error.localizedDescription }
             }
         }.ignoresSafeArea() }
+        .movingCountsAsActivity()
     }
 }
 
@@ -324,27 +326,46 @@ struct Escape: View {
 @MainActor final class Motion: ObservableObject {
     @Published private(set) var count = 0
     @Published private(set) var problem: String?
+    /// What to change right now, such as walking on.
+    @Published private(set) var notice: String?
     private let meter = CMPedometer(), sensor = CMMotionManager()
-    private var shakes = ShakeCounter(level:0), squats = SquatCounter()
+    private var shakes = ShakeCounter(level:0), squats = SquatCounter(), steps = StepCounter()
+    /// The phone's own pedometer reports late but never misses a long walk. Whichever counted more is shown.
+    private var walked = 0, lost = 0
+    private var active = Date()
+    private var watch: Task<Void,Never>?
     func start(_ step: Step) {
         switch step.mission {
         case .steps:
-            guard CMPedometer.isStepCountingAvailable() else { problem = "Step tracking is unavailable"; return }
-            meter.startUpdates(from:Date()) { data,error in
-                let steps = data?.numberOfSteps.intValue, text = error?.localizedDescription
-                Task { @MainActor in
-                    if let steps { self.count = steps }
-                    self.problem = text
+            guard sensor.isAccelerometerAvailable else { problem = "The motion sensor is unavailable"; return }
+            encourage("Keep walking")
+            sensor.accelerometerUpdateInterval = StepCounter.interval
+            sensor.startAccelerometerUpdates(to:.main) { data,_ in
+                guard let data else { return }
+                let a = data.acceleration, time = data.timestamp
+                MainActor.assumeIsolated {
+                    switch self.steps.add(x:a.x,y:a.y,z:a.z,at:time) {
+                    case .none: return
+                    case .step: self.moved()
+                    case .caught: self.lost += StepCounter.penalty; self.active = Date(); self.notice = "Shaking does not count. \(StepCounter.penalty) steps lost."
+                    }
+                    self.total()
                 }
+            }
+            guard CMPedometer.isStepCountingAvailable() else { return }
+            meter.startUpdates(from:Date()) { data,_ in
+                guard let steps = data?.numberOfSteps.intValue else { return }
+                Task { @MainActor in self.walked = steps; self.total() }
             }
         case .shake:
             guard sensor.isAccelerometerAvailable else { problem = "The motion sensor is unavailable"; return }
             shakes = ShakeCounter(level:step.level)
+            encourage("Keep shaking")
             sensor.accelerometerUpdateInterval = 0.1
             sensor.startAccelerometerUpdates(to:.main) { data,_ in
                 guard let data else { return }
                 let a = data.acceleration, time = data.timestamp
-                MainActor.assumeIsolated { if self.shakes.add(x:a.x,y:a.y,z:a.z,at:time) { self.count = self.shakes.count } }
+                MainActor.assumeIsolated { if self.shakes.add(x:a.x,y:a.y,z:a.z,at:time) { self.moved(); self.count = self.shakes.count } }
             }
         default:
             guard sensor.isDeviceMotionAvailable else { problem = "The motion sensor is unavailable"; return }
@@ -357,8 +378,38 @@ struct Escape: View {
             }
         }
     }
-    func stop() { meter.stopUpdates(); sensor.stopDeviceMotionUpdates(); sensor.stopAccelerometerUpdates() }
+    private func total() { count = max(steps.count,walked - lost) }
+    private func moved() { active = Date(); if notice != nil { notice = nil } }
+    /// Says what to do after three seconds without progress.
+    private func encourage(_ text: String) {
+        active = Date()
+        watch = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for:.milliseconds(500))
+                if notice == nil, Date().timeIntervalSince(active) >= 3 { notice = text }
+            }
+        }
+    }
+    func stop() { watch?.cancel(); meter.stopUpdates(); sensor.stopDeviceMotionUpdates(); sensor.stopAccelerometerUpdates() }
 }
+
+/// Walking to another room is progress, but nothing is tapped on the way. A phone lying in bed does not move.
+private struct MovingCounts: ViewModifier {
+    @State private var sensor = CMMotionManager()
+    func body(content: Content) -> some View {
+        content.onAppear {
+            guard sensor.isAccelerometerAvailable else { return }
+            sensor.accelerometerUpdateInterval = 0.2
+            var last: CMAcceleration?
+            sensor.startAccelerometerUpdates(to:.main) { data,_ in
+                guard let now = data?.acceleration else { return }
+                if let last, abs(now.x-last.x) + abs(now.y-last.y) + abs(now.z-last.z) > 0.12 { MainActor.assumeIsolated { Watcher.shared.touch() } }
+                last = now
+            }
+        }.onDisappear { sensor.stopAccelerometerUpdates() }
+    }
+}
+extension View { func movingCountsAsActivity() -> some View { modifier(MovingCounts()) } }
 
 func reference(_ id: UUID) -> URL { URL.documentsDirectory.appending(path:id.uuidString+".jpg") }
 struct ReferencePhoto: View {
@@ -392,12 +443,16 @@ struct Camera: UIViewControllerRepresentable {
         func imagePickerController(_ picker:UIImagePickerController,didFinishPickingMediaWithInfo info:[UIImagePickerController.InfoKey:Any]){ receive(info[.originalImage] as? UIImage) }
     }
 }
-/// Compares two photos by what they show, not by their pixels.
-func resembles(_ image: UIImage, reference id: UUID) async throws -> Bool {
-    let path = reference(id).path
-    return try await Task.detached {
+/// Failed photo comparisons since the last match.
+@MainActor private var photoFailures = 0
+/// Compares two photos by what they show, not by their pixels. Only the centred square counts, so the format does not matter.
+@MainActor func resembles(_ image: UIImage, reference id: UUID) async throws -> Bool {
+    let path = reference(id).path, tolerance = PhotoMatch.tolerance(failures:photoFailures)
+    let match = try await Task.detached {
         func features(_ image: UIImage?) throws -> VNFeaturePrintObservation? {
-            guard let image, let cg = image.cgImage else { return nil }
+            guard let image, let whole = image.cgImage else { return nil }
+            let side = min(whole.width,whole.height)
+            guard let cg = whole.cropping(to:CGRect(x:(whole.width-side)/2,y:(whole.height-side)/2,width:side,height:side)) else { return nil }
             let request = VNGenerateImageFeaturePrintRequest()
             try VNImageRequestHandler(cgImage:cg,orientation:image.cgOrientation).perform([request])
             return request.results?.first as? VNFeaturePrintObservation
@@ -405,8 +460,10 @@ func resembles(_ image: UIImage, reference id: UUID) async throws -> Bool {
         guard let saved = try features(UIImage(contentsOfFile:path)), let taken = try features(image) else { return false }
         var distance: Float = 0
         try saved.computeDistance(&distance,to:taken)
-        return distance < 0.6
+        return distance < tolerance
     }.value
+    photoFailures = match ? 0 : photoFailures + 1
+    return match
 }
 private extension UIImage {
     var cgOrientation: CGImagePropertyOrientation {

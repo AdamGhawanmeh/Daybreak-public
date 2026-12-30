@@ -168,3 +168,22 @@ public enum Roster {
         return result.filter { $0.signal.date > now }.sorted { ($0.tier, $0.signal.date) < ($1.tier, $1.signal.date) }
     }
 }
+
+/// Evenings after which nothing rings for a day.
+public enum Evenings {
+    public static func without(_ alarms: [Occurrence], minutes: Int, from now: Date, count: Int, calendar: Calendar = .current) -> [(index: Int, date: Date)] {
+        let active = alarms.filter(\.rule.enabled), today = calendar.startOfDay(for: now)
+        return (0..<count).compactMap { n in
+            guard let day = calendar.date(byAdding: .day, value: n, to: today),
+                  let evening = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day), evening > now else { return nil }
+            let end = evening.addingTimeInterval(86400)
+            let covered = active.contains { a in
+                if a.due > evening && a.due <= end { return true }
+                // `due` is only the nearest ring. Later days follow from the rule, and never before the nearest one.
+                guard !a.rule.weekdays.isEmpty, a.due <= end, let next = a.rule.next(after: evening, calendar: calendar) else { return false }
+                return next <= end
+            }
+            return covered ? nil : (n, evening)
+        }
+    }
+}

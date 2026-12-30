@@ -77,6 +77,9 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
     public var codes: [String] = []
     /// Things to look for, as image classification labels.
     public var targets: [String] = []
+    /// Volume of the music in the beat mission. Quiet music is easier to be heard over.
+    public var music = Step.musicLevels[0]
+    public static let musicLevels = [0.2, 0.5, 0.8]
 
     public init(_ mission: Mission, count: Int? = nil, level: Int? = nil) {
         self.mission = mission
@@ -88,10 +91,11 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
         count = min(mission.counts.upperBound, max(mission.counts.lowerBound, count))
         level = min(mission.levels - 1, max(0, level))
     }
-    /// Separate questions to answer. A movement goal or a single match is one round however large its count is.
-    public var rounds: Int { mission.unit == .rounds ? count : 1 }
+    /// Separate questions to answer. A movement goal or a single match is one round however large its count is, and
+    /// the beat mission judges all of its rounds together.
+    public var rounds: Int { mission.unit == .rounds && mission != .beat ? count : 1 }
 
-    private enum CodingKeys: String, CodingKey { case id, mission, count, level, phrases, codes, targets }
+    private enum CodingKeys: String, CodingKey { case id, mission, count, level, phrases, codes, targets, music }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(try c.decode(Mission.self, forKey: .mission), count: try c.decodeIfPresent(Int.self, forKey: .count), level: try c.decodeIfPresent(Int.self, forKey: .level))
@@ -99,6 +103,7 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
         phrases = try c.decodeIfPresent([String].self, forKey: .phrases) ?? []
         codes = try c.decodeIfPresent([String].self, forKey: .codes) ?? []
         targets = try c.decodeIfPresent([String].self, forKey: .targets) ?? []
+        music = try c.decodeIfPresent(Double.self, forKey: .music) ?? music
     }
 }
 

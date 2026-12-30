@@ -21,9 +21,12 @@ Status: `[x]` finished and checked by CI, `[~]` written but not yet checked, `[ 
 - [~] Wake Up Check that repeats until confirmed; unlimited snooze; missed alarms
 - [~] Volume, vibration, gentle wake-up, louder sound after 40 seconds, spoken time and label
 - [~] Sound library, own audio files; new editor; quick alarm; undo after deleting
-- [ ] More generated sounds, recording a sound
-- [ ] Settings: speaker, volume hold, list order, evening reminder to set an alarm, temperature unit
-- [ ] Alarm history for reports
+- [~] Thirteen more generated sounds, recording a sound
+- [~] Settings: speaker, volume hold, list order, evening reminder to set an alarm, reliability tips
+- [~] Walking with its own step counter that shaking cannot fool; photo tolerance that grows with failed tries
+- [~] Item hunt with more time and another item; beat mission with music, rounds and a score
+- [ ] Names for saved barcodes
+- [ ] Alarm history for reports (comes with 0.8)
 
 ## 0.8 Sleep, morning and widgets (`v0.8`)
 - [~] Widgets, controls, Live Activity, shortcuts

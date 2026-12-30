@@ -267,6 +267,7 @@ final class Database {
     }
     /// Matches the system to the ledger without asking for permission.
     func sync() async {
+        EveningReminder.plan()
         await serial { [self] in
             guard await Offstage.isAuthorized() else { return }
             do { try await reconcile() } catch { message = "\(error.localizedDescription) Check scheduled alerts and retry." }
@@ -335,7 +336,7 @@ final class Database {
                 return
             }
             busy = true
-            defer { busy = false; refresh() }
+            defer { busy = false; refresh(); EveningReminder.plan() }
             let new = next(stored)
             do {
                 try update { ledger in

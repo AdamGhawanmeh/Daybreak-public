@@ -39,7 +39,7 @@ extension Mission {
     var summary: String {
         switch self {
         case .hunt: return "Find things around your home with the camera."
-        case .beat: return "Say each word on the pulse."
+        case .beat: return "Say the words on the beat."
         case .steps: return "Get out of bed and walk."
         case .barcode: return "Scan a code you placed away from your bed."
         case .shake: return "Shake your phone hard enough to wake up."
@@ -82,9 +82,7 @@ extension Step {
         case .photo where !FileManager.default.fileExists(atPath:reference(id).path): return "Take a reference photo first."
         case .barcode where codes.isEmpty: return "Scan at least one code first."
         case .hunt where targets.isEmpty: return "Choose at least one item to find."
-        case .steps where !CMPedometer.isStepCountingAvailable() || [.denied,.restricted].contains(CMPedometer.authorizationStatus()):
-            return "Step tracking is unavailable. Allow Motion & Fitness or choose another mission."
-        case .shake where !CMMotionManager().isDeviceMotionAvailable, .squat where !CMMotionManager().isDeviceMotionAvailable:
+        case .steps where !CMMotionManager().isAccelerometerAvailable, .shake where !CMMotionManager().isAccelerometerAvailable, .squat where !CMMotionManager().isDeviceMotionAvailable:
             return "Motion data is unavailable. Choose another mission."
         default: return nil
         }
@@ -168,6 +166,8 @@ struct StepEditor: View {
             switch step.mission {
             case .typing: PhraseChooser(chosen:$step.phrases)
             case .barcode: codes
+            case .beat:
+                Section { Picker("Music",selection:$step.music) { ForEach(Array(zip(Step.musicLevels,["Quiet","Medium","Loud"])),id:\.0) { Text($1).tag($0) } } } footer: { Text("Words are recognized on this iPhone, in English. Quiet music makes them easier to hear.") }
             case .hunt: HouseholdChooser(chosen:$step.targets)
             case .photo: Section { ReferencePhoto(id:step.id) } footer: { Text("Choose something with clear detail in another room, such as the bathroom sink.") }
             default: EmptyView()

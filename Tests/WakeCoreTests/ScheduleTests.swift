@@ -234,6 +234,17 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(alarm { $0.snoozeLimit = 2 }.snoozesLeft, 2)
         XCTAssertNil(alarm { $0.snoozeLimit = 0 }.snoozed(now: day(0), calendar: utc))
     }
+    func testEveningsWithoutAnAlarm() {
+        // Monday 08:00, reminders at 23:30. Rings at 07:00 on Tuesday, Wednesday and Friday.
+        let a = Occurrence(alarm([3, 4, 6]).rule, at: day(1), calendar: utc), now = day(0, 3600)
+        func evenings(_ alarms: [Occurrence]) -> [Int] { Evenings.without(alarms, minutes: 1410, from: now, count: 7, calendar: utc).map(\.index) }
+        XCTAssertEqual(evenings([a]), [2, 4, 5, 6])
+        XCTAssertEqual(evenings([]), Array(0...6))
+        XCTAssertEqual(evenings([a.togglingSkip(now: now, calendar: utc)!]), [0, 2, 4, 5, 6], "a skipped day has no alarm")
+        var off = a; off.rule.enabled = false
+        XCTAssertEqual(evenings([off]).count, 7)
+        XCTAssertEqual(evenings([alarm([])].map { Occurrence($0.rule, at: day(1), calendar: utc) }), [1, 2, 3, 4, 5, 6])
+    }
 }
 
 extension SleepAnalysisTests {

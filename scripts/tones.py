@@ -64,6 +64,16 @@ bell = [(1,1),(2.0,0.6),(2.76,0.45),(5.4,0.25)]
 soft = [(1,1),(2,0.35),(3,0.12)]
 wood = [(1,1),(3.9,0.35),(9.2,0.08)]
 
+def groove():
+    """Eight beats of 0.75 s behind the spoken words: drum, tick and a bass line."""
+    events = []
+    for b in range(8):
+        t = b*0.75
+        events += [(t,0.18,lambda t: math.exp(-t*22)*math.sin(tau*(58*t+3.2*(1-math.exp(-t*38))))),
+                   (t+0.375,0.05,struck(6100,wood,90,0.25)), (t,0.05,struck(1800,wood,80,0.5)),
+                   (t+0.01,0.4,struck(tone([45,45,41,41,48,48,43,43][b]),soft,5,0.6))]
+    return events
+
 def songs():
     chirps = random.Random(4)
     pad = lambda f: (lambda t: 0.5*max(0,math.sin(math.pi*min(1,t/4.8)))*(math.sin(tau*f*t)+0.4*math.sin(tau*f*1.003*t)+0.2*math.sin(tau*f*2*t)))
@@ -71,6 +81,7 @@ def songs():
     line = [(0,.3,67),(.4,.15,67),(.6,.15,67),(.8,.7,72),(1.6,.35,72),(2,.35,76),(2.4,.7,79),(3.2,.3,76),(3.6,.15,76),(3.8,.15,76),(4,.7,77),(4.8,.35,74),(5.2,.35,71),(5.6,.7,72)]
     crow = [(0,.22,520,760),(.28,.2,700,820),(.52,.24,760,980),(.8,.95,1020,560)]
     return {
+        "Groove": (6, groove()),
         "Bell": (4, [(k*0.09,0.5,struck(1244,bell,9)) for k in range(22)] + [(k*0.09+2.4,0.3,struck(1244,bell,9,0.8)) for k in range(12)]),
         "Clock": (4, [(k*0.5,0.2,struck(2100 if k%2 else 1700,wood,60,0.6)) for k in range(4)] + [(2+k*0.062,0.25,struck(1650 if k%2 else 1850,bell,16)) for k in range(30)]),
         "Digital": (4, [(b+k*0.13,0.08,square(2048,0.08)) for b in range(4) for k in range(4)]),

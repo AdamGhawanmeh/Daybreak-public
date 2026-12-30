@@ -10,7 +10,7 @@ with zipfile.ZipFile(ipa) as z:
         assert info.get("NS"+key+"UsageDescription"), key+" permission missing"
     assert info["CFBundleSupportedPlatforms"] == ["iPhoneOS"]
     assert z.getinfo(root+info["CFBundleExecutable"]).file_size > 0
-    for name in "Pulse Beacon Noise Surf Breeze Silence Bell Clock Digital Harp Birds Chimes Glow Marimba March Arcade Siren Buzzer Rooster".split():
+    for name in "Pulse Beacon Noise Surf Breeze Silence Bell Clock Digital Harp Birds Chimes Glow Marimba March Arcade Siren Buzzer Rooster Groove".split():
         assert z.getinfo(root+name+".wav").file_size > 44
     assert "audio" in info["UIBackgroundModes"], "background audio missing"
     names = z.namelist()

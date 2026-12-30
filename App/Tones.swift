@@ -56,6 +56,12 @@ enum Tones {
         }
         return id
     }
+    /// The first free name, such as "Recording 2".
+    static func newRecording() throws -> (id: String, url: URL) {
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        let taken = Set(own.map(\.id)), id = (1...).lazy.map { "own-Recording \($0)" }.first { !taken.contains($0) }!
+        return (id,folder.appending(path:id + ".wav"))
+    }
     static func remove(_ id: String) { try? FileManager.default.removeItem(at:folder.appending(path:id + ".wav")) }
 }
 
@@ -93,9 +99,45 @@ enum Tones {
     }
 }
 
+/// Records an alarm sound of up to 29 seconds, the longest iOS plays.
+@MainActor final class Taper: ObservableObject {
+    static let longest = 29.0
+    @Published private(set) var began: Date?
+    private var recorder: AVAudioRecorder?
+    private var id = ""
+    private var starting = false
+    func start() async throws {
+        guard began == nil, !starting, AlarmStore.shared.locked == nil, !SleepTracker.shared.usesAudio else { return }
+        starting = true; defer { starting = false }
+        guard await AVAudioApplication.requestRecordPermission() else { throw Problem.microphone }
+        let target = try Tones.newRecording()
+        let next = try await Offstage.sound {
+            try AVAudioSession.sharedInstance().setCategory(.playAndRecord,options:.defaultToSpeaker)
+            try AVAudioSession.sharedInstance().setActive(true)
+            let next = try AVAudioRecorder(url:target.url,settings:[AVFormatIDKey:kAudioFormatLinearPCM,AVSampleRateKey:44100,AVNumberOfChannelsKey:1,AVLinearPCMBitDepthKey:16,AVLinearPCMIsFloatKey:false])
+            guard next.record(forDuration:Self.longest) else { throw Problem.microphone }
+            return next
+        }
+        recorder = next; id = target.id; began = Date()
+    }
+    /// The finished sound, or nil when nothing was being recorded.
+    func stop() async -> String? {
+        guard began != nil, let old = recorder else { return nil }
+        began = nil; recorder = nil
+        let free = AlarmStore.shared.locked == nil
+        _ = try? await Offstage.sound {
+            old.stop()
+            if free { try AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation) }
+        }
+        return id
+    }
+    enum Problem: LocalizedError { case microphone; var errorDescription: String? { "The microphone is not available. Check its permission in Settings." } }
+}
+
 struct SoundSettings: View {
     @Binding var rule: Rule
     @StateObject private var sampler = Sampler()
+    @StateObject private var taper = Taper()
     @State private var own = Tones.own
     @State private var importing = false
     @State private var issue: String?
@@ -124,17 +166,31 @@ struct SoundSettings: View {
                     own = Tones.own
                 }
                 Button("Add an audio file",systemImage:"plus.circle.fill") { importing = true }
+                Button {
+                    sampler.stop()
+                    if taper.began == nil { Task { do { try await taper.start() } catch { issue = error.localizedDescription } } } else { finishTape() }
+                } label: {
+                    if let began = taper.began {
+                        HStack { Label("Stop recording",systemImage:"stop.circle.fill"); Spacer(); Text(timerInterval:began...began.addingTimeInterval(Taper.longest),countsDown:true).monospacedDigit() }
+                    } else { Label("Record a sound",systemImage:"mic.circle.fill") }
+                }
             }
             ForEach(Tones.groups) { group in Section(group.id) { ForEach(group.tones) { row($0.id,$0.name) } } }
             Section { row(nil,"System alarm sound") } footer: { Text("Daybreak plays \(Tones.name(Tones.standard)) instead while it is open.") }
         }
         .scrollContentBackground(.hidden).background(Color.night).navigationTitle("Sound")
-        .onDisappear { sampler.stop() }
+        .onDisappear { sampler.stop(); if taper.began != nil { finishTape() } }
+        .task(id:taper.began) {
+            guard taper.began != nil else { return }
+            try? await Task.sleep(for:.seconds(Taper.longest))
+            if !Task.isCancelled { finishTape() }
+        }
         .fileImporter(isPresented:$importing,allowedContentTypes:[.audio]) { result in
             do { rule.tone = try Tones.add(result.get()); own = Tones.own } catch { issue = error.localizedDescription }
         }
         .alert("This sound cannot be used",isPresented:Binding(get:{ issue != nil },set:{ if !$0 { issue = nil } })) { Button("OK"){} } message:{ Text(issue ?? "") }
     }
+    private func finishTape() { Task { if let id = await taper.stop() { rule.tone = id; own = Tones.own } } }
     private func row(_ id: String?,_ name: String) -> some View {
         HStack {
             Button { rule.tone = id; if let id, sampler.playing != id { sampler.toggle(id,volume:rule.volume) } else if id == nil { sampler.stop() } } label: {

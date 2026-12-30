@@ -143,6 +143,7 @@ struct CodeMission: View {
             }
             lens.start()
         }.onDisappear { lens.stop() }
+        .movingCountsAsActivity()
     }
 }
 
@@ -153,41 +154,63 @@ struct HuntMission: View {
     @StateObject private var lens = Lens()
     @State private var target = ""
     @State private var left = 0
+    @State private var extended = 0
     @State private var hit = false
+    @State private var drawing = false
+    private static let extensions = 5
+    private var tint: Color { left <= 10 ? .dawn : left <= 20 ? .yellow : .orange }
     var body: some View {
         VStack(spacing:14) {
-            Text(hit ? "Found it" : "Find: \(Household.name(target))").font(.title2.bold()).foregroundStyle(hit ? Color.mint : .white).contentTransition(.opacity).accessibilityIdentifier("target")
+            Text(hit ? "Found it" : drawing ? Household.name(target) : "Find: \(Household.name(target))").font(.title2.bold()).foregroundStyle(hit ? Color.mint : drawing ? .secondary : .white).accessibilityIdentifier("target")
             LensView(lens:lens).frame(maxWidth:.infinity,minHeight:300,maxHeight:.infinity)
-                .overlay { RoundedRectangle(cornerRadius:20,style:.continuous).strokeBorder(hit ? Color.mint : .white.opacity(0.2),lineWidth:hit ? 4 : 1) }
+                .overlay { RoundedRectangle(cornerRadius:20,style:.continuous).strokeBorder(hit ? Color.mint : left <= 10 && !drawing ? .dawn : .white.opacity(0.2),lineWidth:hit || left <= 10 ? 4 : 1) }
             HStack {
-                ProgressView(value:Double(max(0,left)),total:Double(max(1,step.count))).tint(left < 10 ? .dawn : .orange)
+                ProgressView(value:Double(min(step.count,max(0,left))),total:Double(max(1,step.count))).tint(tint)
                 Text("\(max(0,left)) s").font(.footnote.weight(.semibold)).monospacedDigit().frame(width:46,alignment:.trailing)
-            }
+            }.animation(.linear(duration:1),value:left)
+            HStack(spacing:10) {
+                Button("Another item",systemImage:"shuffle") { Watcher.shared.touch(); Task { await draw() } }.buttonStyle(Pill()).disabled(step.targets.count < 2)
+                if left <= 10, extended < Self.extensions { Button("10 more seconds",systemImage:"plus") { Watcher.shared.touch(); extended += 1; left += 10 }.buttonStyle(Pill()) }
+            }.disabled(hit || drawing)
         }
-        .animation(.snappy,value:target).animation(.linear(duration:1),value:left).animation(.snappy,value:hit).sensoryFeedback(.success,trigger:hit)
-        .onAppear { next(); lens.start() }.onDisappear { lens.stop() }
-        .task { // Time is up: another item, so a hopeless one cannot trap anybody.
+        .animation(.snappy,value:hit).sensoryFeedback(.success,trigger:hit).sensoryFeedback(.impact(weight:.light),trigger:target)
+        .sensoryFeedback(.warning,trigger:left) { _,now in now == 10 }
+        .movingCountsAsActivity()
+        .onAppear { lens.start() }.onDisappear { lens.stop() }
+        .task {
+            await draw()
             while !Task.isCancelled {
                 try? await Task.sleep(for:.seconds(1))
                 if hit || Task.isCancelled { return }
+                if drawing { continue }
                 left -= 1
-                if left <= 0 { next() }
+                if left <= 0 { await draw() } // Another item, so a hopeless one cannot trap anybody.
             }
         }
     }
-    private func next() {
-        let options = step.targets.isEmpty ? Household.starters : step.targets
-        target = options.filter { $0 != target }.randomElement() ?? options[0]
-        left = step.count
-        let wanted = target
+    /// Runs through the items for two seconds and stops at one.
+    private func draw() async {
+        guard !drawing else { return }
+        drawing = true; lens.onFrame = nil; left = step.count
+        let options = step.targets.isEmpty ? Household.starters : step.targets, before = target
+        for _ in 0..<(options.count > 1 ? 20 : 0) {
+            target = options.filter { $0 != target }.randomElement() ?? options[0]
+            try? await Task.sleep(for:.milliseconds(100))
+            if Task.isCancelled { return }
+        }
+        target = options.filter { $0 != before }.randomElement() ?? options[0]
+        drawing = false; extended = 0
+        look(for:target)
+    }
+    private func look(for wanted: String) {
         lens.onFrame = { frame in
             let request = VNClassifyImageRequest()
             try? VNImageRequestHandler(cvPixelBuffer:frame).perform([request])
             guard request.results?.contains(where:{ $0.identifier == wanted && $0.confidence > 0.3 }) == true else { return }
             DispatchQueue.main.async {
-                guard !hit, target == wanted else { return }
+                guard !hit, !drawing, target == wanted else { return }
                 hit = true; lens.onFrame = nil; Watcher.shared.touch()
-                Task { try? await Task.sleep(for:.milliseconds(700)); pass() }
+                Task { try? await Task.sleep(for:.milliseconds(1500)); pass() }
             }
         }
     }
