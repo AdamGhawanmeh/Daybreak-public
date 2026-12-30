@@ -163,6 +163,7 @@ final class LockTests: XCTestCase {
         // One weekly alert for all days, 3 retries and 8 reserves for tomorrow, 3 retries for the day after.
         expectSignals(15,"only the coming days remain")
         app.tabBars.buttons["Report"].tap()
+        app.segmentedControls.buttons["Wake-up"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Not finished'")).firstMatch.waitForExistence(timeout:5))
         deleteAlarm()
         expectSignals(0,"deleting a repeating alarm cancels all of its days")
