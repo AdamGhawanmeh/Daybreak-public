@@ -13,7 +13,14 @@ with zipfile.ZipFile(ipa) as z:
     for name in "Pulse Beacon Noise Surf Breeze Silence Bell Clock Digital Harp Birds Chimes Glow Marimba March Arcade Siren Buzzer Rooster Groove".split():
         assert z.getinfo(root+name+".wav").file_size > 44
     assert "audio" in info["UIBackgroundModes"], "background audio missing"
+    assert [i["UIApplicationShortcutItemType"] for i in info["UIApplicationShortcutItems"]] == ["daybreak://add"], "quick action missing"
     names = z.namelist()
+    def intents(folder):
+        """App Intents that iOS will find in a bundle."""
+        found = b"".join(z.read(n) for n in names if n.startswith(folder+"Metadata.appintents/") and not n.endswith("/"))
+        for name in ("OpenDaybreak","SetSleepTracking","PlaySleepSound","PauseSleepSound"):
+            assert name.encode() in found, name+" missing in "+folder
+    intents(root)
     assert not any("embedded.mobileprovision" in n or "_CodeSignature" in n for n in names), "archive is signed"
     assert not any("XCTest" in n or "UITests" in n for n in names), "test code packaged"
     # The app is native only. Any embedded framework would be an unexpected dependency.
@@ -24,4 +31,5 @@ with zipfile.ZipFile(ipa) as z:
         widget = plistlib.loads(z.read(extension+"Info.plist"))
         assert widget["CFBundleIdentifier"].startswith(info["CFBundleIdentifier"]+".")
         assert widget["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.widgetkit-extension"
+        intents(extension)
     print(ipa.name, "validated", info["CFBundleIdentifier"], info["CFBundleShortVersionString"], info["CFBundleVersion"])

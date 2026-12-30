@@ -22,7 +22,10 @@ Record the phone model, iOS version and signing method. Use a separate backup al
 | Mission sequence | Two rounds each of math and typing. Enter an incorrect answer, relaunch mid-round, then complete. Try each sensor task in daylight before relying on it. |
 | Emergency Escape | Use photo or hard math, tap ten times and type the pledge. Repeat to see an extra pledge. No stale backup should ring. |
 | Storage | Update in place and check alarms, history and photos. Test changing time zones and a daylight saving boundary. Fixed alerts may require editing after travel. |
-| Widget | Verify the extension survives signing, reflects the next time and opens the alarm editor. Start and stop sleep to test the Live Activity. |
+| Widgets | Verify the extension survives signing. Quick alarm: each button opens the quick alarm with its time filled in. Sleep: shows the next alarm and its day, and opens the Sleep tab. |
+| Controls | Add both controls. Turn sleep tracking on and off with the app closed, with Sound off and on. With Sound on, Daybreak should open to start the microphone. |
+| Live Activity | Start sleep, change the next alarm, then pause and play the sound from the Lock Screen. Take a call: expect the paused view, then sound and recording again after it. |
+| Siri and quick action | Say "Play Daybreak sleep sound" and "Pause Daybreak sleep sound" while locked. Hold the app icon and choose Add alarm, with the app closed and open. |
 | Sleep | Deny the mic, then permit it. Record overnight, interrupt and end. Compare settling and restless spells with what you remember. Play and delete the session. Confirm alarm priority and test low storage. |
 | Daily readiness | Repeat critical locked tests three times. Run an overnight trial with an independent alarm. Fail readiness on missed delivery, stale retries or lost state. |
 

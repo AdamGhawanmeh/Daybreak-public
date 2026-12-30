@@ -10,6 +10,8 @@ import WakeCore
     @Published private(set) var recording = false
     @Published private(set) var playing: String?
     @Published private(set) var level = 0
+    /// Set while a call or another app holds the audio of a recording or sleep sound.
+    @Published private(set) var interrupted: Date?
     /// The accelerometer is running for the current session.
     @Published private(set) var feelsMovement = false
     static let canFeelMovement = CMMotionManager().isAccelerometerAvailable
@@ -56,7 +58,7 @@ import WakeCore
     }
     private func sample() {
         guard let s = current else { stopSensors(); return }
-        if let recorder {
+        if let recorder, interrupted == nil {
             if recorder.isRecording {
                 recorder.updateMeters()
                 level = SleepAnalysis.level(decibels:recorder.averagePower(forChannel:0))
@@ -65,7 +67,7 @@ import WakeCore
         guard recording || feelsMovement else { stopSensors(); return }
         let index = Int(Date().timeIntervalSince(s.start) / 60)
         if index != minute { flush(s.id); minute = index }
-        if recording { peak = max(peak,level) }
+        if recording && interrupted == nil { peak = max(peak,level) }
     }
     /// Saves the finished minute. Minutes the app could not sample stay marked as missing.
     private func flush(_ id: UUID) {
@@ -103,6 +105,18 @@ import WakeCore
     private func stopRecorder() {
         recorder?.stop(); recorder = nil
         recording = false; level = 0
+        if playing == nil { interrupted = nil }
+    }
+    func interrupt() {
+        guard usesAudio, interrupted == nil else { return }
+        interrupted = Date(); level = 0
+    }
+    /// Stays interrupted if the audio is still taken. Opening the app tries again.
+    func resume(sound: Bool = true) {
+        guard interrupted != nil, (try? AVAudioSession.sharedInstance().setActive(true)) != nil else { return }
+        interrupted = nil
+        if recorder?.record() == false { stopRecorder() }
+        if playing != nil, !sound || player?.play() != true { stopSound() }
     }
     func end() {
         guard let s = current else { return }
@@ -120,7 +134,7 @@ import WakeCore
     }
     /// The alarm has priority. The ringer takes the audio session, so it is not released here.
     func finishForAlarm() {
-        if playing != nil { player?.stop(); player = nil; playing = nil }
+        if playing != nil { stopSound() }
         if current != nil { end() }
     }
     func toggle(sound key: String) {
@@ -134,7 +148,10 @@ import WakeCore
             if next.play() { player = next; playing = key }
         } catch { store.message = error.localizedDescription }
     }
-    private func stopSound() { player?.stop(); player = nil; playing = nil }
+    private func stopSound() {
+        player?.stop(); player = nil; playing = nil
+        if !recording { interrupted = nil }
+    }
     private func release() {
         guard store.locked == nil else { return }
         Offstage.audio.async { try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation) }

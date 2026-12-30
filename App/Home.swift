@@ -49,12 +49,13 @@ struct ClockText: View {
 }
 
 enum Route: Identifiable {
-    case add, edit(Occurrence), quick, preview(Occurrence)
+    case add, edit(Occurrence), quick, timed(Int), preview(Occurrence)
     var id: String {
         switch self {
         case .add: return "add"
         case .edit(let a): return a.id.uuidString
         case .quick: return "quick"
+        case .timed(let minutes): return "quick\(minutes)"
         case .preview(let a): return "preview"+a.id.uuidString
         }
     }
@@ -225,13 +226,13 @@ struct AlarmCard: View {
 struct Quick: View {
     @EnvironmentObject var store: AlarmStore
     @Environment(\.dismiss) var dismiss
-    @State private var minutes = 0
+    @State private var minutes: Int
     @State private var rule: Rule
-    init() {
+    init(minutes: Int = 0) {
         var rule = Rule()
         rule.quick = true; rule.steps = []; rule.snoozeLimit = 0
         Habits.apply(to:&rule)
-        _rule = State(initialValue:rule)
+        _rule = State(initialValue:rule); _minutes = State(initialValue:minutes)
     }
     var body: some View {
         NavigationStack {
