@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftUI
 import UIKit
+import Metal
 import WakeCore
 
 /// Remembers when a mission was last worked on.
@@ -11,6 +12,9 @@ import WakeCore
     func touch() { last = Date() }
     func left(at now: Date) -> Int { Attention.left(since:last,limit:limit,at:now) }
 }
+
+/// Kept so the driver stays loaded.
+nonisolated(unsafe) private var graphics: MTLDevice?
 
 /// Owns the clock. Each beat reads stored state, derives the phase and audio role, and schedules the next look.
 @MainActor final class Conductor: ObservableObject {
@@ -31,6 +35,8 @@ import WakeCore
         guard !started else { return }
         started = true
         Pulse.start()
+        // The ringing screen is the first to need the graphics driver. Loading it here keeps a slow disk from delaying that screen.
+        DispatchQueue.global(qos:.userInitiated).async { graphics = MTLCreateSystemDefaultDevice() }
         UIDevice.current.isBatteryMonitoringEnabled = true
         let center = NotificationCenter.default
         center.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { _ in
