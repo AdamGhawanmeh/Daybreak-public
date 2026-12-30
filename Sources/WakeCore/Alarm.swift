@@ -1,48 +1,75 @@
 import Foundation
 
-public enum Mission: String, Codable, CaseIterable, Sendable {
-    case none, math, typing, memory, shake, steps, squat, barcode, photo, hunt, beat
-    public var canEscape: Bool { [.squat,.barcode,.photo,.hunt,.beat].contains(self) }
-}
-
 public struct Rule: Identifiable, Codable, Equatable, Sendable {
     public var id = UUID()
     public var title = "Wake up"
     public var hour = 7, minute = 0
     public var weekdays: Set<Int> = []
-    public var missions: [Mission] = [.math]
-    public var rounds = 3, difficulty = 2
-    public var stageRounds: [Int]?
-    public var stageLevels: [Int]?
-    public func rounds(at i:Int) -> Int {
-        if let values = stageRounds, values.indices.contains(i) {return values[i]}
-        return rounds
-    }
-    public func level(at i:Int) -> Int {
-        if let values = stageLevels, values.indices.contains(i) {return values[i]}
-        return difficulty
-    }
-    public mutating func normalizeStages() {
-        stageRounds = missions.indices.map {rounds(at:$0)}
-        stageLevels = missions.indices.map {level(at:$0)}
-    }
+    public var steps: [Step] = [Step(.math)]
     public var retrySeconds = 60, retryCount = 3
     public var checkMinutes = 0
     public var snoozeMinutes = 5, snoozeLimit = 0
-    public var code = ""
     public var crescendo: Bool?
     public var spoken: Bool?
     public var backupTone: Bool?
-    public var objectLabel: String?
-    public var tone: String? = nil
-    public var phrase = "Today is a new day"
+    public var tone: String?
     public var enabled = true
     public init() {}
+
+    /// The kinds of mission in order. Setting it gives each its default settings.
+    public var missions: [Mission] {
+        get { steps.map(\.mission) }
+        set { steps = newValue.filter { $0 != .none }.map { Step($0) } }
+    }
+    public func step(at i: Int) -> Step? { steps.indices.contains(i) ? steps[i] : nil }
+
     public func next(after date: Date, calendar: Calendar = .current) -> Date? {
         let days: [Int?] = weekdays.isEmpty ? [nil] : weekdays.map { Optional($0) }
         return days.compactMap { day in
             calendar.nextDate(after: date, matching: DateComponents(hour:hour, minute:minute, second:0, weekday:day), matchingPolicy:.nextTime, repeatedTimePolicy:.first)
         }.min()
+    }
+}
+
+// Every field may be missing, so alarms saved by any earlier version still load.
+extension Rule {
+    private enum CodingKeys: String, CodingKey {
+        case id, title, hour, minute, weekdays, steps, retrySeconds, retryCount, checkMinutes, snoozeMinutes, snoozeLimit, crescendo, spoken, backupTone, tone, enabled
+    }
+    /// Until 0.5 all missions shared one list of rounds and levels, one phrase, one code and one object.
+    private enum LegacyKeys: String, CodingKey { case missions, rounds, difficulty, stageRounds, stageLevels, code, objectLabel, phrase }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) throws -> T { try c.decodeIfPresent(T.self, forKey: key) ?? fallback }
+        self.init()
+        id = try read(.id, id); title = try read(.title, title)
+        hour = try read(.hour, hour); minute = try read(.minute, minute)
+        weekdays = try read(.weekdays, weekdays)
+        retrySeconds = try read(.retrySeconds, retrySeconds); retryCount = try read(.retryCount, retryCount)
+        checkMinutes = try read(.checkMinutes, checkMinutes)
+        snoozeMinutes = try read(.snoozeMinutes, snoozeMinutes); snoozeLimit = try read(.snoozeLimit, snoozeLimit)
+        crescendo = try read(.crescendo, crescendo); spoken = try read(.spoken, spoken); backupTone = try read(.backupTone, backupTone)
+        tone = try read(.tone, tone)
+        enabled = try read(.enabled, enabled)
+        steps = try c.decodeIfPresent([Step].self, forKey: .steps) ?? Self.legacySteps(decoder)
+    }
+    private static func legacySteps(_ decoder: Decoder) throws -> [Step] {
+        let c = try decoder.container(keyedBy: LegacyKeys.self)
+        guard let missions = try c.decodeIfPresent([Mission].self, forKey: .missions) else { return [Step(.math)] }
+        let rounds = try c.decodeIfPresent(Int.self, forKey: .rounds), level = try c.decodeIfPresent(Int.self, forKey: .difficulty) ?? 2
+        let stageRounds = try c.decodeIfPresent([Int].self, forKey: .stageRounds) ?? [], stageLevels = try c.decodeIfPresent([Int].self, forKey: .stageLevels) ?? []
+        return try missions.enumerated().filter { $0.element != .none }.map { i, mission in
+            var step = Step(mission)
+            // Movement goals used to be fixed, and their rounds repeated them.
+            if mission.unit == .rounds { step.count = stageRounds.indices.contains(i) ? stageRounds[i] : rounds ?? step.count }
+            if mission == .math || mission == .memory { step.level = (stageLevels.indices.contains(i) ? stageLevels[i] : level) - 1 }
+            step.clamp()
+            if mission == .typing { step.phrases = [try c.decodeIfPresent(String.self, forKey: .phrase) ?? ""].filter { !$0.isEmpty } }
+            if mission == .barcode { step.codes = [try c.decodeIfPresent(String.self, forKey: .code) ?? ""].filter { !$0.isEmpty } }
+            if mission == .hunt { step.targets = [try c.decodeIfPresent(String.self, forKey: .objectLabel) ?? "cup"] }
+            return step
+        }
     }
 }
 
@@ -71,7 +98,8 @@ public struct Occurrence: Identifiable, Codable, Sendable {
     /// The next scheduled days, registered ahead so they ring even if this one is never finished. See Schedule.swift.
     public var upcoming: [Day]?
     public var due: Date { signals[0].date }
-    public var mission: Mission { rule.missions.indices.contains(stage) ? rule.missions[stage] : .none }
+    public var step: Step? { rule.step(at: stage) }
+    public var mission: Mission { step?.mission ?? .none }
     public init(_ rule: Rule, at date: Date, calendar: Calendar = .current) {
         self.rule = rule
         signals = Self.alerts(rule, at: date)
@@ -80,8 +108,8 @@ public struct Occurrence: Identifiable, Codable, Sendable {
     }
     public mutating func advance() -> Bool {
         progress += 1
-        if progress >= rule.rounds(at:stage) { stage += 1; progress = 0 }
-        return stage >= rule.missions.count
+        if progress >= step?.rounds ?? 1 { stage += 1; progress = 0 }
+        return stage >= rule.steps.count
     }
     public func followup(now: Date, calendar: Calendar = .current) -> Occurrence? {
         guard rule.checkMinutes > 0 && !checking else { return nil }

@@ -1,0 +1,103 @@
+import Foundation
+
+public enum Mission: String, Codable, CaseIterable, Sendable {
+    case none, math, typing, memory, shake, steps, squat, barcode, photo, hunt, beat, symbol
+
+    public enum Group: String, CaseIterable, Sendable {
+        case popular, actions, quizzes
+        public var missions: [Mission] {
+            switch self {
+            case .popular: return [.hunt, .beat]
+            case .actions: return [.steps, .barcode, .shake, .photo, .squat]
+            case .quizzes: return [.memory, .typing, .math, .symbol]
+            }
+        }
+    }
+
+    /// What the number in the settings stands for.
+    public enum Unit: Sendable { case rounds, times, steps, seconds, none }
+    public var unit: Unit {
+        switch self {
+        case .math, .typing, .memory, .symbol, .beat: return .rounds
+        case .shake, .squat: return .times
+        case .steps: return .steps
+        case .hunt: return .seconds
+        case .barcode, .photo, .none: return .none
+        }
+    }
+    public var counts: ClosedRange<Int> {
+        switch self {
+        case .math, .memory, .symbol: return 1...99
+        case .typing, .beat: return 1...20
+        case .shake: return 5...160
+        case .steps: return 15...990
+        case .squat: return 5...990
+        case .hunt: return 10...120
+        case .barcode, .photo, .none: return 1...1
+        }
+    }
+    public var countStep: Int {
+        switch self {
+        case .steps, .squat: return 5
+        case .hunt: return 10
+        default: return 1
+        }
+    }
+    public var defaultCount: Int {
+        switch self {
+        case .math: return 2
+        case .memory, .symbol: return 3
+        case .shake: return 30
+        case .steps, .squat: return 20
+        case .hunt: return 40
+        default: return 1
+        }
+    }
+    /// Number of difficulty levels. 1 means there is no choice.
+    public var levels: Int {
+        switch self {
+        case .math: return 7
+        case .memory, .symbol, .shake: return 5
+        default: return 1
+        }
+    }
+    public var defaultLevel: Int { self == .shake ? 1 : 0 }
+}
+
+/// One mission of an alarm, with its own settings.
+public struct Step: Codable, Equatable, Identifiable, Sendable {
+    public var id = UUID()
+    public var mission: Mission
+    /// Rounds, repetitions, steps or seconds. See `Mission.unit`.
+    public var count: Int
+    /// 0 is the easiest.
+    public var level: Int
+    public var phrases: [String] = []
+    /// Codes that finish a barcode mission. Any of them counts.
+    public var codes: [String] = []
+    /// Things to look for, as image classification labels.
+    public var targets: [String] = []
+
+    public init(_ mission: Mission, count: Int? = nil, level: Int? = nil) {
+        self.mission = mission
+        self.count = count ?? mission.defaultCount
+        self.level = level ?? mission.defaultLevel
+        clamp()
+    }
+    public mutating func clamp() {
+        count = min(mission.counts.upperBound, max(mission.counts.lowerBound, count))
+        level = min(mission.levels - 1, max(0, level))
+    }
+    /// Separate questions to answer. A movement goal or a single match is one round however large its count is.
+    public var rounds: Int { mission.unit == .rounds ? count : 1 }
+
+    private enum CodingKeys: String, CodingKey { case id, mission, count, level, phrases, codes, targets }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(try c.decode(Mission.self, forKey: .mission), count: try c.decodeIfPresent(Int.self, forKey: .count), level: try c.decodeIfPresent(Int.self, forKey: .level))
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? id
+        phrases = try c.decodeIfPresent([String].self, forKey: .phrases) ?? []
+        codes = try c.decodeIfPresent([String].self, forKey: .codes) ?? []
+        targets = try c.decodeIfPresent([String].self, forKey: .targets) ?? []
+    }
+}

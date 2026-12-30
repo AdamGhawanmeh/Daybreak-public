@@ -61,7 +61,7 @@ struct Dashboard: View {
                 }
             }
             if let a = store.current {
-                Ticking { Challenge(a:a,now:$0) }.id(a.id).zIndex(1)
+                Ticking { Challenge(a:a,now:$0) }.id(a.id).zIndex(1).accessibilityAddTraits(.isModal)
                     .transition(still ? .opacity : .opacity.combined(with:.scale(scale:1.04)))
             }
             // Shown after the alarm is already finished, so it cannot hold up the cancellation of its alerts.

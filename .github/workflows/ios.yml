@@ -6,8 +6,9 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  core:
-    runs-on: macos-26
+  core: # Plain Swift, so it does not wait for a Mac.
+    runs-on: ubuntu-latest
+    container: swift:6.2
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

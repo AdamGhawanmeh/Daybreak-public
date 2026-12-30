@@ -16,7 +16,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(c.component(.hour,from:r.next(after:date,calendar:c)!),3)
     }
     func testSignalsAndPersistence() throws {
-        var r = Rule(); r.missions = [.math,.typing]; r.rounds = 2
+        var r = Rule(); r.steps = [Step(.math,count:2),Step(.typing,count:2)]
         var a = Occurrence(r,at:now)
         XCTAssertEqual(a.signals.filter{$0.reserve != true}.map{$0.date.timeIntervalSince(now)},[0,60,120,180])
         XCTAssertEqual(a.signals.filter{$0.reserve == true}.map{$0.date.timeIntervalSince(now)},(1...8).map{180+Double($0)*300})
@@ -45,7 +45,6 @@ extension CoreTests {
         rule.retryCount = 8
         let occurrence = Occurrence(rule,at:now)
         XCTAssertEqual(occurrence.signals.filter{$0.reserve != true}.count,9)
-        XCTAssertTrue(occurrence.mission.canEscape)
     }
     func testWeekdayRollover() {
         var c = Calendar(identifier:.gregorian); c.timeZone = TimeZone(secondsFromGMT:0)!
@@ -71,20 +70,39 @@ extension CoreTests {
 }
 
 extension CoreTests {
-    func testMixedStages() throws {
+    func testMixedSteps() {
         var rule = Rule()
-        rule.missions = [.math,.memory]
-        rule.stageRounds = [1,2]
-        rule.stageLevels = [7,3]
-        rule.normalizeStages()
+        rule.steps = [Step(.math,count:1,level:6),Step(.shake,count:40),Step(.memory,count:2,level:3)]
         var a = Occurrence(rule,at:now)
         XCTAssertFalse(a.advance())
-        XCTAssertEqual(a.stage,1)
-        XCTAssertEqual(a.rule.level(at:a.stage),3)
+        XCTAssertEqual(a.step?.count,40)
+        XCTAssertFalse(a.advance(),"40 shakes are one round")
+        XCTAssertEqual(a.step?.level,3)
         XCTAssertFalse(a.advance())
         XCTAssertTrue(a.advance())
-        var legacy = Rule()
-        legacy.normalizeStages()
-        XCTAssertEqual(legacy.rounds(at:0),3)
+        XCTAssertNil(a.step); XCTAssertEqual(a.mission,.none)
+    }
+    func testStepLimits() {
+        let high = Step(.math,count:500,level:9), low = Step(.shake,count:0,level:-1)
+        XCTAssertEqual([high.count,high.level],[99,6]); XCTAssertEqual([low.count,low.level],[5,0])
+        for m in Mission.allCases { XCTAssertTrue(m.counts.contains(m.defaultCount)); XCTAssertTrue(m.levels > m.defaultLevel) }
+        XCTAssertEqual(Set(Mission.Group.allCases.flatMap(\.missions)),Set(Mission.allCases).subtracting([.none]),"every mission is offered once")
+    }
+    /// An alarm exactly as 0.5 stored it.
+    func testReadsAlarmsFromEarlierVersions() throws {
+        let old = """
+        {"id":"8C3BF0DE-B7B3-4A5B-8E72-3449D9C2F9E2","title":"Gym","hour":6,"minute":15,"weekdays":[2,4],"missions":["math","typing","barcode","hunt","shake"],
+        "rounds":3,"difficulty":2,"stageRounds":[5,2,1,1,3],"stageLevels":[7,2,2,2,2],"retrySeconds":30,"retryCount":4,"checkMinutes":5,"snoozeMinutes":9,"snoozeLimit":2,
+        "code":"4006381333931","crescendo":true,"objectLabel":"shoe","tone":"Beacon","phrase":"Up we get","enabled":false}
+        """
+        let rule = try JSONDecoder().decode(Rule.self,from:Data(old.utf8))
+        XCTAssertEqual(rule.title,"Gym"); XCTAssertEqual(rule.weekdays,[2,4]); XCTAssertEqual(rule.snoozeLimit,2); XCTAssertFalse(rule.enabled)
+        XCTAssertEqual(rule.missions,[.math,.typing,.barcode,.hunt,.shake])
+        XCTAssertEqual(rule.steps[0].count,5); XCTAssertEqual(rule.steps[0].level,6)
+        XCTAssertEqual(rule.steps[1].phrases,["Up we get"]); XCTAssertEqual(rule.steps[1].count,2)
+        XCTAssertEqual(rule.steps[2].codes,["4006381333931"]); XCTAssertEqual(rule.steps[3].targets,["shoe"])
+        XCTAssertEqual(rule.steps[4].count,30,"rounds of a movement mission become its default goal")
+        XCTAssertEqual(try JSONDecoder().decode(Rule.self,from:JSONEncoder().encode(rule)),rule)
+        XCTAssertEqual(try JSONDecoder().decode(Rule.self,from:Data("{}".utf8)).missions,[.math])
     }
 }
