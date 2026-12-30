@@ -4,7 +4,7 @@ import WakeCore
 struct KeyStyle: ButtonStyle {
     let fill: Color
     func makeBody(configuration:Configuration) -> some View {
-        configuration.label.font(.system(size:26,weight:.semibold,design:.rounded)).frame(maxWidth:.infinity,minHeight:62)
+        configuration.label.font(.system(size:26,weight:.semibold,design:.rounded)).frame(maxWidth:.infinity,minHeight:55)
             .foregroundStyle(.white).background(fill,in:RoundedRectangle(cornerRadius:14,style:.continuous))
             .overlay { RoundedRectangle(cornerRadius:14,style:.continuous).fill(.white.opacity(configuration.isPressed ? 0.16 : 0)) }
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
@@ -37,9 +37,9 @@ struct Arithmetic: View {
     @State private var held = false
     init(level: Int, pass: @escaping ()->Void) { self.pass = pass; _problem = State(initialValue:MathProblem(level:level)) }
     var body: some View {
-        VStack(spacing:16) {
+        VStack(spacing:12) {
             Spacer(minLength:0)
-            Text(problem.text).font(.system(size:58,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.45)
+            Text(problem.text).font(.system(size:54,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.45)
                 .accessibilityIdentifier("question")
             HStack(spacing:10) {
                 Text(digits.isEmpty ? "?" : digits).foregroundStyle(solved ? Color.mint : wrong ? Color.dawn : digits.isEmpty ? Color.secondary : .white)
@@ -47,7 +47,7 @@ struct Arithmetic: View {
                 if solved { Image(systemName:"checkmark.circle.fill").font(.title).foregroundStyle(.mint).transition(.scale.combined(with:.opacity)) }
             }
             .font(.system(size:40,weight:.bold,design:.rounded)).monospacedDigit()
-            .frame(maxWidth:.infinity,minHeight:72).background(Color.panel,in:RoundedRectangle(cornerRadius:16,style:.continuous))
+            .frame(maxWidth:.infinity,minHeight:64).background(Color.panel,in:RoundedRectangle(cornerRadius:16,style:.continuous))
             .overlay { RoundedRectangle(cornerRadius:16,style:.continuous).strokeBorder(outline(solved,wrong),lineWidth:2) }
             .modifier(Wobble(trigger:errors))
             Text(wrong ? "Not quite. Try again." : " ").font(.subheadline.weight(.medium)).foregroundStyle(Color.dawn)

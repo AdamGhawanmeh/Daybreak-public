@@ -99,7 +99,7 @@ struct Dashboard: View {
                 try? await Task.sleep(for:.milliseconds(450))
                 let first = store.demonstrate(demo)
                 if ["math","memory","symbol","typing"].contains(demo) {route = .preview(first)}
-                if demo == "missions" {route = .add; NotificationCenter.default.post(name:.init("demo"),object:nil)}
+                if demo == "missions" {route = .add; try? await Task.sleep(for:.milliseconds(900)); NotificationCenter.default.post(name:.init("demo"),object:nil)}
                 if demo == "editor" {route = .edit(first)}
                 if demo == "quick" {route = .quick}
                 if demo == "sleep" {tab = 1}
