@@ -13,9 +13,9 @@ import WakeCore
     private var spokenAt = Date.distantPast
 
     var isPlaying: Bool { player?.isPlaying == true }
-    /// Muted media volume means the app is not a substitute for AlarmKit.
-    var isAudible: Bool {
-        isPlaying && (role == .ring || role == .mission) && AVAudioSession.sharedInstance().outputVolume >= 0.2
+    /// The app itself holds the user's attention, so system alerts can wait. Muted media volume means it does not.
+    var isCovering: Bool {
+        isPlaying && (role == .hushed || ((role == .ring || role == .mission) && AVAudioSession.sharedInstance().outputVolume >= 0.2))
     }
 
     func apply(_ next: AudioRole, for a: Occurrence?) {
@@ -30,17 +30,18 @@ import WakeCore
             if voice.isSpeaking { voice.stopSpeaking(at:.immediate) }
             occurrence = nil
             if source != "Silence" || !isPlaying { load("Silence",options:.mixWithOthers,volume:1) }
-        case .ring,.mission:
+        case .ring,.mission,.hushed:
             guard let a else { return }
             let tone = a.rule.tone ?? "Pulse", fresh = occurrence != a.id
             if fresh { spokenAt = Date() }
             occurrence = a.id
-            let full: Float = next == .ring ? 1 : 0.45
+            let full: Float = next == .ring ? 1 : next == .hushed ? 0 : 0.45
             if source != tone || !isPlaying {
                 load(tone,options:.duckOthers,volume:0.05)
                 player?.setVolume(full,fadeDuration:fresh && a.rule.crescendo == true ? 30 : 1.2)
             } else if previous != next { player?.setVolume(full,fadeDuration:0.6) }
-            if a.rule.spoken == true, fresh || Date().timeIntervalSince(spokenAt) >= 30 {
+            if next == .hushed { voice.stopSpeaking(at:.immediate) }
+            if a.rule.spoken == true, next != .hushed, fresh || Date().timeIntervalSince(spokenAt) >= 30 {
                 spokenAt = Date()
                 voice.speak(AVSpeechUtterance(string:"\(a.rule.title). \(Date().formatted(date:.omitted,time:.shortened))"))
             }
@@ -68,6 +69,15 @@ import WakeCore
     }
 }
 
+/// Remembers when a mission was last worked on.
+@MainActor final class Watcher {
+    static let shared = Watcher()
+    private var last = Date()
+    var limit: Int { UserDefaults.standard.object(forKey:"missionLimit") as? Int ?? Attention.standard }
+    func touch() { last = Date() }
+    func left(at now: Date) -> Int { Attention.left(since:last,limit:limit,at:now) }
+}
+
 /// Owns the clock. Each beat reads stored state, derives the phase and audio role, and schedules the next look.
 @MainActor final class Conductor: ObservableObject {
     static let shared = Conductor()
@@ -79,6 +89,7 @@ import WakeCore
     private var started = false
     private var store: AlarmStore { .shared }
     private var sleep: SleepTracker { .shared }
+    private var attention: Watcher { .shared }
     private init() {}
 
     func start() {
@@ -103,6 +114,7 @@ import WakeCore
         switch phase {
         case .active:
             foreground = true
+            attention.touch()
             store.refresh()
             if let a = store.locked { Task { await store.comeBack(a.id) } } else { Task { await store.sync() } }
         case .background:
@@ -125,6 +137,8 @@ import WakeCore
     func beat() {
         now = Date()
         store.tick(now)
+        // A mission that is left alone rings again. Time away from the app counts from the return.
+        if foreground, let a = store.current, a.phase(at:now) == .mission, attention.left(at:now) == 0 { store.disengage(a) }
         let a = store.current, phase = a?.phase(at:now) ?? .scheduled
         if phase.isLocked {
             store.refresh()
@@ -138,13 +152,14 @@ import WakeCore
         handoff.phase = phase
         handoff.mission = a?.mission ?? .none
         handoff.foreground = foreground
+        handoff.hushMissions = UserDefaults.standard.object(forKey:"hushMissions") as? Bool ?? true
         handoff.keepAlive = keep.shouldPlay
         handoff.systemAlert = a.map(systemAlert) ?? false
         // Sleep sounds and recordings own the session and already keep the app awake.
         if phase.isLocked || !sleep.usesAudio { ringer.apply(handoff.role,for:a) }
 
         if let a, phase.isLocked {
-            if foreground, ringer.isAudible, a.signals.contains(where:{store.alerting.contains($0.id)}) { store.silenceSystemAlert(a) }
+            if foreground, ringer.isCovering, a.signals.contains(where:{store.alerting.contains($0.id)}) { store.silenceSystemAlert(a) }
             renew(a)
             if !foreground, !handoff.systemAlert, now > store.noticesUntil { store.postNotices(a) }
         }
@@ -168,7 +183,7 @@ import WakeCore
     }
     /// Backups only move back while the app is open and can be heard. Otherwise they fire on time and are refilled.
     private func renew(_ a: Occurrence) {
-        let covering = foreground && ringer.isAudible
+        let covering = foreground && ringer.isCovering
         guard !renewing, now >= store.renewAfter, a.renewed(at:now,margin:covering ? a.leaseMargin : 0) != nil else { return }
         renewing = true
         Task {

@@ -350,9 +350,15 @@ final class Database {
     /// Opens the mission from the ringing screen. Persisted, so a relaunch returns to the mission.
     func engage(_ a: Occurrence) {
         guard let i = data.alarms.firstIndex(where:{$0.id == a.id}), data.alarms[i].engaged == nil else { return }
+        Watcher.shared.touch()
         do { try update { $0.alarms[i].engaged = Date() } }
         catch { message = error.localizedDescription }
         Conductor.shared.beat()
+    }
+    func disengage(_ a: Occurrence) {
+        guard let i = data.alarms.firstIndex(where:{$0.id == a.id}), let next = data.alarms[i].disengaged(at:Date()) else { return }
+        do { try update { $0.alarms[i] = next } }
+        catch { message = error.localizedDescription }
     }
     func passed(_ a: Occurrence) async {
         guard let i = data.alarms.firstIndex(where:{$0.id == a.id && $0.progress == a.progress && $0.stage == a.stage}) else { return }
@@ -446,10 +452,14 @@ extension AlarmStore {
         var rule = a.rule
         rule.id = UUID()
         rule.enabled = false
-        for path in [reference,backgroundURL] {
-            let source = path(a.rule.id)
+        var files = [(backgroundURL(a.rule.id),backgroundURL(rule.id))]
+        for i in rule.steps.indices {
+            let old = rule.steps[i].id; rule.steps[i].id = UUID()
+            files.append((reference(old),reference(rule.steps[i].id)))
+        }
+        for (source,target) in files {
             if FileManager.default.fileExists(atPath:source.path) {
-                do { try FileManager.default.copyItem(at:source,to:path(rule.id)) }
+                do { try FileManager.default.copyItem(at:source,to:target) }
                 catch { message = error.localizedDescription; return }
             }
         }

@@ -84,14 +84,35 @@ extension Occurrence {
     public static let noticeOffsets: [TimeInterval] = [3, 20, 40, 60, 90, 120, 180, 240, 300, 420, 600, 900, 1200, 1500, 1800]
 }
 
+// MARK: Attention
+
+/// A mission that is left alone gives way to the ringing screen again.
+public enum Attention {
+    public static let limits = [50, 40, 30, 20, 15, 10], standard = 20
+    /// Seconds left before the alarm rings again.
+    public static func left(since touch: Date, limit: Int, at now: Date) -> Int { max(0, limit - Int(now.timeIntervalSince(touch))) }
+}
+extension Occurrence {
+    /// Back to the ringing screen. Solved rounds are kept.
+    public func disengaged(at now: Date) -> Occurrence? {
+        guard phase(at: now) == .mission else { return nil }
+        var next = self
+        next.engaged = nil
+        return next
+    }
+}
+
 // MARK: Audio
 
-public enum AudioRole: String, Sendable { case off, silent, ring, mission }
+/// `hushed` plays at zero volume: the mission is being worked on and the sound returns at once when that stops.
+public enum AudioRole: String, Sendable { case off, silent, ring, mission, hushed }
 
 public struct Handoff: Sendable {
     public var phase = WakePhase.scheduled
     public var mission = Mission.none
     public var foreground = true
+    /// The user chose silence while working on a mission.
+    public var hushMissions = false
     /// AlarmKit is sounding for this occurrence, or is due to within seconds.
     public var systemAlert = false
     /// Silent playback may hold the app awake in the background.
@@ -104,7 +125,8 @@ public struct Handoff: Sendable {
         guard phase.isLocked else { return !foreground && keepAlive ? .silent : .off }
         if foreground {
             if phase == .ringing { return .ring }
-            return mission == .beat ? .off : .mission // The microphone needs quiet.
+            if mission == .beat { return .off } // The microphone needs quiet.
+            return hushMissions ? .hushed : .mission
         }
         if systemAlert || mission == .none { return keepAlive ? .silent : .off }
         return .ring

@@ -134,57 +134,137 @@ struct Pill: ButtonStyle {
 struct MissionStage: View {
     let a: Occurrence
     let pass: ()->Void
+    var body: some View {
+        if let step = a.step {
+            switch step.mission {
+            case .math: Arithmetic(level:step.level,pass:pass)
+            case .symbol: SymbolQuiz(level:step.level,pass:pass)
+            case .memory: GridMemory(level:step.level,pass:pass)
+            case .typing: Typist(phrases:step.phrases,round:a.progress,seed:a.id,pass:pass)
+            case .shake,.steps,.squat: Mover(step:step,pass:pass)
+            case .barcode: CodeMission(codes:step.codes,pass:pass)
+            case .hunt: HuntMission(step:step,pass:pass)
+            case .photo: PhotoMission(id:step.id,pass:pass)
+            case .beat: Beat(pass:pass)
+            case .none: EmptyView()
+            }
+        }
+    }
+}
+
+struct Typist: View {
+    let phrase: String
+    let pass: ()->Void
     @State private var input = ""
-    @State private var feedback = ""
-    @State private var left = Int.random(in:2...9)
-    @State private var right = Int.random(in:2...9)
-    @State private var camera = false
+    @State private var solved = false
+    @FocusState private var focused: Bool
+    /// Every round gets another sentence, in an order that differs from day to day.
+    init(phrases: [String], round: Int, seed: UUID, pass: @escaping ()->Void) {
+        let all = phrases.isEmpty ? Phrases.packs[0].lines : phrases
+        phrase = all[(Int(seed.uuid.0) + round) % all.count]
+        self.pass = pass
+    }
+    /// Curly quotes come from the keyboard, not from the user.
+    private static func plain(_ text: String) -> [Character] {
+        Array(text.replacingOccurrences(of:"’",with:"'").replacingOccurrences(of:"“",with:"\"").replacingOccurrences(of:"”",with:"\""))
+    }
+    private var guide: AttributedString {
+        let typed = Self.plain(input), wanted = Self.plain(phrase)
+        var result = AttributedString()
+        for (i,c) in phrase.enumerated() {
+            var piece = AttributedString(String(c))
+            if i < typed.count {
+                let right = i < wanted.count && typed[i] == wanted[i]
+                piece.foregroundColor = right ? .mint : .dawn
+                if !right { piece.underlineStyle = .single }
+            } else { piece.foregroundColor = .white.opacity(0.55) }
+            result += piece
+        }
+        return result
+    }
+    var body: some View {
+        VStack(spacing:18) {
+            Spacer(minLength:0)
+            Text(guide).font(.title2.bold()).multilineTextAlignment(.center).accessibilityLabel(phrase)
+            TextField("Type the sentence",text:$input,axis:.vertical).focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).keyboardType(.asciiCapable)
+                .font(.title3).padding(14).background(Color.panel,in:RoundedRectangle(cornerRadius:14,style:.continuous))
+                .overlay { RoundedRectangle(cornerRadius:14,style:.continuous).strokeBorder(solved ? Color.mint : .white.opacity(0.12),lineWidth:solved ? 2 : 1) }
+                .accessibilityIdentifier("sentence")
+            Spacer(minLength:0)
+        }
+        .disabled(solved).sensoryFeedback(.success,trigger:solved)
+        .onAppear { focused = true }
+        .onChange(of:input) { old,text in
+            Watcher.shared.touch()
+            // Typing means typing. A pasted sentence arrives all at once.
+            if text.count > old.count + 3 { input = old; return }
+            guard !solved, Self.plain(text) == Self.plain(phrase) else { return }
+            solved = true
+            Task { try? await Task.sleep(for:Pace.result); pass() }
+        }
+    }
+}
+
+/// Shaking, walking and squats: a goal counted by the motion sensors.
+struct Mover: View {
+    let step: Step
+    let pass: ()->Void
     @StateObject private var motion = Motion()
+    private var left: Int { max(0,step.count - motion.count) }
+    private var hint: String {
+        switch step.mission {
+        case .shake: return "Shake your phone"
+        case .steps: return "Walk with your phone"
+        default: return "Hold your phone in front of you and squat"
+        }
+    }
+    var body: some View {
+        VStack(spacing:26) {
+            Spacer(minLength:0)
+            ZStack {
+                Circle().stroke(step.mission.color.opacity(0.16),lineWidth:16)
+                Circle().trim(from:0,to:Double(motion.count)/Double(max(1,step.count))).stroke(step.mission.color,style:StrokeStyle(lineWidth:16,lineCap:.round)).rotationEffect(.degrees(-90))
+                VStack(spacing:4) {
+                    Image(systemName:step.mission.symbol).font(.title).foregroundStyle(step.mission.color)
+                    Text(String(left)).font(.system(size:76,weight:.bold,design:.rounded)).monospacedDigit().contentTransition(.numericText(countsDown:true)).accessibilityIdentifier("left")
+                    Text("left").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                }
+            }.frame(width:250,height:250).accessibilityElement(children:.combine)
+            Text(motion.problem ?? hint).font(.title3.bold()).multilineTextAlignment(.center)
+            Spacer(minLength:0)
+        }
+        .animation(.snappy(duration:0.25),value:motion.count).sensoryFeedback(.impact,trigger:motion.count)
+        .onAppear { motion.start(step) }.onDisappear { motion.stop() }
+        .onChange(of:motion.count) { _,count in
+            Watcher.shared.touch()
+            if count >= step.count { motion.stop(); Task { try? await Task.sleep(for:.milliseconds(500)); pass() } }
+        }
+    }
+}
+
+struct PhotoMission: View {
+    let id: UUID
+    let pass: ()->Void
+    @State private var open = false
+    @State private var note = ""
     var body: some View {
         VStack(spacing:16) {
-            task
-            if !feedback.isEmpty { Text(feedback).font(.subheadline.weight(.medium)).foregroundStyle(.orange) }
+            Text("Take this photo again").font(.title2.bold())
+            if let image = UIImage(contentsOfFile:reference(id).path) {
+                Image(uiImage:image).resizable().scaledToFill().frame(maxWidth:.infinity,maxHeight:380).clipShape(RoundedRectangle(cornerRadius:20,style:.continuous)).accessibilityLabel("Your reference photo")
+            }
+            if !note.isEmpty { Text(note).font(.subheadline.weight(.medium)).foregroundStyle(Color.dawn) }
+            Button("Open camera") { Watcher.shared.touch(); open = true }.buttonStyle(Primary()).disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
         }
-        .sheet(isPresented:$camera) { Camera { image in
-            camera = false
+        .fullScreenCover(isPresented:$open) { Camera { image in
+            open = false
+            Watcher.shared.touch()
             guard let image else { return }
-            do {
-                if try matches(image,a.rule,mode:a.mission) { pass() }
-                else { feedback = "No match. Try again." }
-            } catch { feedback = error.localizedDescription }
-        } }
-    }
-    @ViewBuilder private var task: some View {
-        switch a.mission {
-        case .beat: Beat { pass() }
-        case .barcode,.photo,.hunt:
-            prompt(a.mission == .hunt ? "Find a " + (a.rule.objectLabel ?? "cup") : a.mission == .barcode ? "Scan your code" : "Match your photo")
-            Button("Take photo") { camera = true }.buttonStyle(Primary()).disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-        case .steps,.squat,.shake:
-            prompt(motion.status)
-                .onAppear { motion.start(a.mission) }
-                .onDisappear { motion.stop() }
-                .onChange(of:motion.done) { _, ok in if ok { pass() } }
-        case .math:
-            Arithmetic(x:left*a.rule.level(at:a.stage),y:right*a.rule.level(at:a.stage),multiply:a.rule.level(at:a.stage) >= 4,pass:pass)
-        case .memory:
-            GridMemory(level:a.rule.level(at:a.stage),pass:pass)
-        case .typing:
-            Text(a.rule.phrase).font(.title2.bold()).multilineTextAlignment(.center)
-            TextField("Type the phrase",text:$input).autocorrectionDisabled().textInputAutocapitalization(.never)
-                .font(.title3).padding(14).background(Color.panel,in:RoundedRectangle(cornerRadius:13))
-            Button("Check") {
-                if input == a.rule.phrase { pass() } else { feedback = "Try again"; input = "" }
-            }.buttonStyle(Primary())
-        case .none: EmptyView()
-        }
-    }
-    private func prompt(_ text: String) -> some View {
-        VStack(spacing:20) {
-            Image(systemName:a.mission.symbol).font(.system(size:64)).foregroundStyle(a.mission.color).frame(width:148,height:148)
-                .background(a.mission.color.opacity(0.14),in:Circle())
-            Text(text).font(.title2.bold()).multilineTextAlignment(.center)
-        }.padding(.bottom,8)
+            Task {
+                do { if try await resembles(image,reference:id) { pass() } else { note = "That does not match. Stand in the same place and try again." } }
+                catch { note = error.localizedDescription }
+            }
+        }.ignoresSafeArea() }
     }
 }
 
@@ -225,38 +305,43 @@ struct Escape: View {
     }
 }
 
-final class Motion: ObservableObject {
-    @Published var status = "Starting sensor…"
-    @Published var done = false
-    let meter = CMPedometer(), sensor = CMMotionManager()
-    var down = false
-    func start(_ mode: Mission) {
-        if mode == .steps {
-            status = "Walk five steps"
-            guard CMPedometer.isStepCountingAvailable() else { status = "Steps unavailable"; return }
-            meter.startUpdates(from:Date()) { [weak self] data,error in
-                let n = data?.numberOfSteps.intValue ?? 0
-                DispatchQueue.main.async {
-                    self?.status = error?.localizedDescription ?? "\(n) / 5 steps"
-                    self?.done = n >= 5
+@MainActor final class Motion: ObservableObject {
+    @Published private(set) var count = 0
+    @Published private(set) var problem: String?
+    private let meter = CMPedometer(), sensor = CMMotionManager()
+    private var shakes = ShakeCounter(level:0), squats = SquatCounter()
+    func start(_ step: Step) {
+        switch step.mission {
+        case .steps:
+            guard CMPedometer.isStepCountingAvailable() else { problem = "Step tracking is unavailable"; return }
+            meter.startUpdates(from:Date()) { data,error in
+                let steps = data?.numberOfSteps.intValue, text = error?.localizedDescription
+                Task { @MainActor in
+                    if let steps { self.count = steps }
+                    self.problem = text
                 }
             }
-        } else {
-            status = mode == .shake ? "Shake the phone" : "Hold phone upright and squat"
-            guard sensor.isDeviceMotionAvailable else { status = "Motion unavailable"; return }
-            sensor.deviceMotionUpdateInterval = 0.05
-            sensor.startDeviceMotionUpdates(to:.main) { [weak self] value,error in
-                guard let self, let value else { return }
-                let v = value.userAcceleration
-                if mode == .shake { self.done = v.x*v.x + v.y*v.y + v.z*v.z > 4 }
-                else {
-                    if v.y < -0.22 { self.down = true }
-                    if self.down && v.y > 0.22 { self.done = true }
-                }
+        case .shake:
+            guard sensor.isAccelerometerAvailable else { problem = "The motion sensor is unavailable"; return }
+            shakes = ShakeCounter(level:step.level)
+            sensor.accelerometerUpdateInterval = 0.1
+            sensor.startAccelerometerUpdates(to:.main) { data,_ in
+                guard let data else { return }
+                let a = data.acceleration, time = data.timestamp
+                MainActor.assumeIsolated { if self.shakes.add(x:a.x,y:a.y,z:a.z,at:time) { self.count = self.shakes.count } }
+            }
+        default:
+            guard sensor.isDeviceMotionAvailable else { problem = "The motion sensor is unavailable"; return }
+            sensor.deviceMotionUpdateInterval = SquatCounter.interval
+            sensor.startDeviceMotionUpdates(to:.main) { data,_ in
+                guard let data else { return }
+                // Acceleration along gravity, whichever way the phone is held.
+                let a = data.userAcceleration, g = data.gravity, vertical = -(a.x*g.x + a.y*g.y + a.z*g.z), time = data.timestamp
+                MainActor.assumeIsolated { if self.squats.add(vertical,at:time) { self.count = self.squats.count } }
             }
         }
     }
-    func stop(){ meter.stopUpdates(); sensor.stopDeviceMotionUpdates() }
+    func stop() { meter.stopUpdates(); sensor.stopDeviceMotionUpdates(); sensor.stopAccelerometerUpdates() }
 }
 
 func reference(_ id: UUID) -> URL { URL.documentsDirectory.appending(path:id.uuidString+".jpg") }
@@ -291,26 +376,34 @@ struct Camera: UIViewControllerRepresentable {
         func imagePickerController(_ picker:UIImagePickerController,didFinishPickingMediaWithInfo info:[UIImagePickerController.InfoKey:Any]){ receive(info[.originalImage] as? UIImage) }
     }
 }
-func matches(_ image: UIImage,_ rule: Rule,mode: Mission) throws -> Bool {
-    guard let cg = image.cgImage else {return false}
-    if mode == .hunt {
-        let request = VNClassifyImageRequest()
-        try VNImageRequestHandler(cgImage:cg).perform([request])
-        return request.results?.contains { $0.confidence > 0.25 && $0.identifier.lowercased().contains(rule.objectLabel ?? "cup") } == true
+/// Compares two photos by what they show, not by their pixels.
+func resembles(_ image: UIImage, reference id: UUID) async throws -> Bool {
+    let path = reference(id).path
+    return try await Task.detached {
+        func features(_ image: UIImage?) throws -> VNFeaturePrintObservation? {
+            guard let image, let cg = image.cgImage else { return nil }
+            let request = VNGenerateImageFeaturePrintRequest()
+            try VNImageRequestHandler(cgImage:cg,orientation:image.cgOrientation).perform([request])
+            return request.results?.first as? VNFeaturePrintObservation
+        }
+        guard let saved = try features(UIImage(contentsOfFile:path)), let taken = try features(image) else { return false }
+        var distance: Float = 0
+        try saved.computeDistance(&distance,to:taken)
+        return distance < 0.6
+    }.value
+}
+private extension UIImage {
+    var cgOrientation: CGImagePropertyOrientation {
+        switch imageOrientation {
+        case .up: return .up
+        case .down: return .down
+        case .left: return .left
+        case .right: return .right
+        case .upMirrored: return .upMirrored
+        case .downMirrored: return .downMirrored
+        case .leftMirrored: return .leftMirrored
+        case .rightMirrored: return .rightMirrored
+        @unknown default: return .up
+        }
     }
-    if mode == .barcode {
-        let request = VNDetectBarcodesRequest()
-        try VNImageRequestHandler(cgImage:cg).perform([request])
-        return request.results?.contains{$0.payloadStringValue == rule.code} == true
-    }
-    func printOf(_ image: CGImage) throws -> VNFeaturePrintObservation? {
-        let request = VNGenerateImageFeaturePrintRequest()
-        try VNImageRequestHandler(cgImage:image).perform([request])
-        return request.results?.first as? VNFeaturePrintObservation
-    }
-    guard let saved = UIImage(contentsOfFile:reference(rule.id).path)?.cgImage,
-          let first = try printOf(saved), let second = try printOf(cg) else {return false}
-    var distance: Float = 0
-    try first.computeDistance(&distance,to:second)
-    return distance < 0.6
 }

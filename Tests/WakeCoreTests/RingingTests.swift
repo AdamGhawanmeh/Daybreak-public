@@ -110,6 +110,20 @@ final class RingingTests: XCTestCase {
         XCTAssertEqual(Occurrence.noticeOffsets, Occurrence.noticeOffsets.sorted())
     }
 
+    func testIdleMissionRingsAgain() throws {
+        let now = Date(timeIntervalSince1970: 1704067200)
+        var rule = Rule(); rule.steps = [Step(.math, count: 3)]
+        var a = Occurrence(rule, at: now)
+        XCTAssertNil(a.disengaged(at: now), "nothing to give up on the ringing screen")
+        a.engaged = now; _ = a.advance()
+        let later = now.addingTimeInterval(20)
+        XCTAssertEqual(Attention.left(since: now, limit: 20, at: now.addingTimeInterval(19.5)), 1)
+        XCTAssertEqual(Attention.left(since: now, limit: 20, at: later), 0)
+        let b = try XCTUnwrap(a.disengaged(at: later))
+        XCTAssertEqual(b.phase(at: later), .ringing)
+        XCTAssertEqual(b.progress, 1)
+        XCTAssertEqual(b.signals.map(\.id), a.signals.map(\.id), "its alerts are untouched")
+    }
     func testHandoffRoles() {
         var h = Handoff(); h.mission = .math; h.keepAlive = true
         XCTAssertEqual(h.role, .off)
@@ -123,7 +137,11 @@ final class RingingTests: XCTestCase {
         XCTAssertEqual(h.role, .ring, "the app takes over when opened")
         h.phase = .mission
         XCTAssertEqual(h.role, .mission)
-        h.mission = .beat
+        h.hushMissions = true
+        XCTAssertEqual(h.role, .hushed, "silent while the mission is worked on")
+        h.phase = .ringing
+        XCTAssertEqual(h.role, .ring, "but never on the ringing screen")
+        h.phase = .mission; h.mission = .beat
         XCTAssertEqual(h.role, .off)
         h.foreground = false; h.systemAlert = false
         XCTAssertEqual(h.role, .ring)

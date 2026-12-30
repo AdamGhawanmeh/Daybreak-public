@@ -52,9 +52,9 @@ extension Rule {
         crescendo = try read(.crescendo, crescendo); spoken = try read(.spoken, spoken); backupTone = try read(.backupTone, backupTone)
         tone = try read(.tone, tone)
         enabled = try read(.enabled, enabled)
-        steps = try c.decodeIfPresent([Step].self, forKey: .steps) ?? Self.legacySteps(decoder)
+        steps = try c.decodeIfPresent([Step].self, forKey: .steps) ?? Self.legacySteps(decoder, rule: id)
     }
-    private static func legacySteps(_ decoder: Decoder) throws -> [Step] {
+    private static func legacySteps(_ decoder: Decoder, rule: UUID) throws -> [Step] {
         let c = try decoder.container(keyedBy: LegacyKeys.self)
         guard let missions = try c.decodeIfPresent([Mission].self, forKey: .missions) else { return [Step(.math)] }
         let rounds = try c.decodeIfPresent(Int.self, forKey: .rounds), level = try c.decodeIfPresent(Int.self, forKey: .difficulty) ?? 2
@@ -67,6 +67,7 @@ extension Rule {
             step.clamp()
             if mission == .typing { step.phrases = [try c.decodeIfPresent(String.self, forKey: .phrase) ?? ""].filter { !$0.isEmpty } }
             if mission == .barcode { step.codes = [try c.decodeIfPresent(String.self, forKey: .code) ?? ""].filter { !$0.isEmpty } }
+            if mission == .photo { step.id = rule } // Reference photos were stored under the alarm.
             if mission == .hunt { step.targets = [try c.decodeIfPresent(String.self, forKey: .objectLabel) ?? "cup"] }
             return step
         }
