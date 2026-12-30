@@ -114,7 +114,7 @@ import WakeCore
         restarting = true
         let player = player
         Task {
-            let heard = (try? await Offstage.sound { try listener.start(); try? player.resume() }) != nil
+            let heard = (try? await Offstage.sound { () -> Bool in try listener.start(); try? player.resume(); return true }) ?? false
             restarting = false
             guard self.listener === listener else { return Offstage.audio.async { listener.stop() } }
             if heard, interrupted != nil { interrupted = nil }
@@ -286,7 +286,7 @@ import WakeCore
         guard listener != nil || plays else { return }
         Task {
             do {
-                try await Offstage.sound {
+                try await Offstage.sound { () -> Void in
                     if let listener { try listener.start() } else { try AVAudioSession.sharedInstance().setActive(true) }
                     if plays { try player.resume() }
                 }
