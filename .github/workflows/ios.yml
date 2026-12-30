@@ -45,6 +45,7 @@ jobs:
           - { name: leaving, tests: testMissionSurvivesLeavingAndForceClose }
           - { name: force-close, tests: testBackupRingsAfterForceClose }
           - { name: next-day, tests: testUnfinishedDayDoesNotBlockTheNext }
+          - { name: missions, tests: testIdleMissionRingsAgain testBuildAnAlarm }
           - { name: limits-and-reports, tests: testLimitedRoomKeepsTheMostImportantAlerts testNightDetail }
     runs-on: macos-26
     timeout-minutes: 20

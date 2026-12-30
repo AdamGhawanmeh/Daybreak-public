@@ -86,7 +86,8 @@ struct Dashboard: View {
             if let demo = ProcessInfo.processInfo.environment["DAYBREAK_DEMO"] {
                 try? await Task.sleep(for:.milliseconds(450))
                 let first = store.demonstrate(demo)
-                if demo == "math" {route = .preview(first)}
+                if ["math","memory","symbol","typing"].contains(demo) {route = .preview(first)}
+                if demo == "missions" {route = .add; NotificationCenter.default.post(name:.init("demo"),object:nil)}
                 if demo == "editor" {route = .edit(first)}
                 if demo == "quick" {route = .quick}
                 if demo == "sleep" {tab = 1}
@@ -110,30 +111,17 @@ struct Editor: View {
     @Environment(\.dismiss) var dismiss
     @State private var r: Rule
     @State private var time: Date
-    @State private var preview: Occurrence?
     @State private var picker = false
+    @State private var editing: Step?
     @State private var samplePlayer: AVAudioPlayer?
     @State private var issue: String?
-    private func validate() -> String? {
-        if r.missions.contains(.photo) && !FileManager.default.fileExists(atPath:reference(r.id).path) {
-            return "Take a reference photo first."
-        }
-        if r.missions.contains(.steps) && (!CMPedometer.isStepCountingAvailable() || [.denied,.restricted].contains(CMPedometer.authorizationStatus())) {
-            return "Step tracking unavailable. Enable Motion & Fitness or select another challenge."
-        }
-        if r.missions.contains(.shake) && !CMMotionManager().isDeviceMotionAvailable {
-            return "Motion data unavailable. Select another challenge."
-        }
-        return nil
-    }
+    private func validate() -> String? { r.steps.compactMap(\.issue).first }
     init(old: Occurrence?) {
         self.old = old
         var rule = old?.rule ?? Rule()
         if old == nil {
-            rule.rounds = UserDefaults.standard.object(forKey:"roundDefault") as? Int ?? 3
             rule.retrySeconds = UserDefaults.standard.object(forKey:"retryDefault") as? Int ?? 60
         }
-        rule.normalizeStages()
         _r = State(initialValue:rule)
         _time = State(initialValue:old?.due ?? Rule().next(after:Date())!)
     }
@@ -179,9 +167,17 @@ struct Editor: View {
                 }
             }.listSectionSpacing(10).contentMargins(.top,8,for:.scrollContent).scrollContentBackground(.hidden).background(Color.night)
             .navigationTitle(old == nil ? "Add alarm":"Edit alarm").navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented:$picker){MissionPicker(rule:$r)}
+            .sheet(isPresented:$picker) { MissionPicker { r.steps.append($0) } }
+            .navigationDestination(item:$editing) { step in
+                StepEditor(step:step,action:"Done") { changed in
+                    if let i = r.steps.firstIndex(where:{$0.id == changed.id}) { r.steps[i] = changed }
+                    editing = nil
+                }
+            }
+            #if targetEnvironment(simulator)
+            .onReceive(NotificationCenter.default.publisher(for:.init("demo"))) { _ in picker = true }
+            #endif
             .alert("Check your mission",isPresented:Binding(get:{issue != nil},set:{if !$0 {issue = nil}})) { Button("OK"){} } message:{ Text(issue ?? "") }
-            .sheet(item:$preview){ sample in Challenge(a:sample,now:Date(),preview:true) }
             .toolbar {
                 ToolbarItem(placement:.cancellationAction){Button("Cancel"){dismiss()}}
             }
@@ -202,9 +198,7 @@ struct Editor: View {
             }
         }
     }
-    private var valid: Bool {
-        !r.title.isEmpty && !(r.missions.contains(.barcode) && r.code.isEmpty) && !(r.missions.contains(.typing) && r.phrase.isEmpty)
-    }
+    private var valid: Bool { !r.title.isEmpty }
     private var repeatDays: some View {
                 Section("Repeat") {
                     HStack {
@@ -221,48 +215,29 @@ struct Editor: View {
                 }
     }
     private var missions: some View {
-                Section("Mission sequence") {
-                    if r.missions.count > 1 { EditButton() }
-                    ForEach(Array(r.missions.enumerated()),id:\.offset) { i,m in
-                        HStack {
-                            Image(systemName:m.symbol).foregroundStyle(m.color)
-                            Text(m.name)
-                            Spacer()
-                            Button("Preview") {
-                                var sample = Occurrence(r,at:Date()); sample.stage = i; preview = sample
-                            }.buttonStyle(.borderless)
-                            Button("Remove",systemImage:"minus.circle"){ r.stageRounds?.remove(at:i);r.stageLevels?.remove(at:i);r.missions.remove(at:i) }
-                                .labelStyle(.iconOnly).buttonStyle(.borderless)
+        Section {
+            ForEach(r.steps) { step in
+                Button { editing = step } label: {
+                    HStack(spacing:12) {
+                        Image(systemName:step.mission.symbol).foregroundStyle(step.mission.color).frame(width:36,height:36).background(step.mission.color.opacity(0.15),in:RoundedRectangle(cornerRadius:10,style:.continuous))
+                        VStack(alignment:.leading,spacing:1) {
+                            Text(step.mission.name).foregroundStyle(.white)
+                            Text(step.detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                         }
-                        DisclosureGroup("\(r.rounds(at:i)) rounds") {
-                            Stepper("Rounds: \(r.rounds(at:i))",value:Binding(get:{r.rounds(at:i)},set:{ value in
-                                if r.stageRounds?.indices.contains(i) == true {r.stageRounds?[i] = value}
-                            }),in:1...50)
-                            if m == .math || m == .memory {
-                                Stepper("Difficulty: \(r.level(at:i))",value:Binding(get:{r.level(at:i)},set:{ value in
-                                    if r.stageLevels?.indices.contains(i) == true {r.stageLevels?[i] = value}
-                                }),in:1...7)
-                            }
-                        }.font(.subheadline)
-                    }.onMove { source, destination in
-                        r.stageLevels?.move(fromOffsets:source,toOffset:destination)
-                        r.stageRounds?.move(fromOffsets:source,toOffset:destination)
-                        r.missions.move(fromOffsets:source,toOffset:destination)
-                    }
-                    Button("Add mission",systemImage:"plus.circle.fill"){picker = true}
-                    if !r.missions.isEmpty {
-                        if r.missions.contains(.typing) { TextField("Phrase",text:$r.phrase) }
-                        if r.missions.contains(.barcode) { TextField("QR or barcode value",text:$r.code) }
-                        if r.missions.contains(.hunt) {
-                            Picker("Find",selection:Binding(get:{r.objectLabel ?? "cup"},set:{r.objectLabel = $0})) {
-                                ForEach(["cup","bottle","chair","shoe","book"],id:\.self){Text($0).tag($0)}
-                            }
-                        }
-                        if r.missions.contains(.photo) { ReferencePhoto(id:r.id) }
-                        Stepper("Backups: \(r.retryCount)",value:$r.retryCount,in:1...8)
-                        Stepper("Retry every \(r.retrySeconds)s",value:$r.retrySeconds,in:30...300,step:30)
-                    }
-                }
+                        Spacer()
+                        Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            .onMove { r.steps.move(fromOffsets:$0,toOffset:$1) }.onDelete { r.steps.remove(atOffsets:$0) }
+            if r.steps.count < Rule.maxSteps { Button("Add mission",systemImage:"plus.circle.fill") { picker = true } }
+            if !r.steps.isEmpty {
+                Stepper("Backups: \(r.retryCount)",value:$r.retryCount,in:1...8)
+                Stepper("Retry every \(r.retrySeconds)s",value:$r.retrySeconds,in:30...300,step:30)
+            }
+        } header: {
+            HStack { Text("Missions"); Spacer(); if r.steps.count > 1 { EditButton().font(.footnote) } }
+        } footer: { if r.steps.isEmpty { Text("Without a mission the alarm stops with one tap.") } }
     }
     private var actions: some View {
                 Section("After ringing") {

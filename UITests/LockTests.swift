@@ -4,7 +4,7 @@ import XCTest
 final class LockTests: XCTestCase {
     let app = XCUIApplication()
     let springboard = XCUIApplication(bundleIdentifier:"com.apple.springboard")
-    override func setUp() { continueAfterFailure = false }
+    override func setUp() { continueAfterFailure = false; app.launchArguments = ["-missionLimit","50"] }
 
     private func capture(_ name: String) {
         let shot = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
@@ -161,6 +161,50 @@ final class LockTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Incomplete · Retry in Settings"].exists,"dropping reserves is not a failure")
         deleteAlarm()
         expectSignals(0,"nothing is left behind")
+    }
+
+    /// A mission that is left alone gives way to the ringing screen, and its solved rounds stay solved.
+    func testIdleMissionRingsAgain() {
+        app.launchArguments = ["-missionLimit","10"]
+        app.launchEnvironment["DAYBREAK_SEED"] = "30"
+        app.launchEnvironment["DAYBREAK_RETRY"] = "300"
+        app.launch()
+        allowPrompts(8)
+        let begin = app.buttons["Start mission"]
+        XCTAssertTrue(begin.waitForExistence(timeout:50))
+        begin.tap()
+        solve()
+        XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout:5))
+        XCTAssertTrue(begin.waitForExistence(timeout:20),"ten idle seconds bring the alarm back")
+        capture("idle")
+        begin.tap()
+        XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout:5))
+        solve()
+        XCTAssertTrue(app.staticTexts["How do you feel?"].waitForExistence(timeout:8))
+        expectSignals(0,"finishing cancels every backup")
+    }
+
+    func testBuildAnAlarm() {
+        app.launch()
+        app.buttons["Add alarm"].tap()
+        let title = app.textFields["Alarm label"]
+        XCTAssertTrue(title.waitForExistence(timeout:5))
+        for _ in 0..<3 where !app.buttons["Add mission"].isHittable { app.swipeUp() }
+        app.buttons["Add mission"].tap()
+        capture("missions")
+        app.staticTexts["Memory"].tap()
+        XCTAssertTrue(app.buttons["Preview"].waitForExistence(timeout:5))
+        capture("memory-settings")
+        app.buttons["Preview"].tap()
+        XCTAssertTrue(app.staticTexts["Memorize the squares"].waitForExistence(timeout:5))
+        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Add mission"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Memory"].waitForExistence(timeout:5))
+        capture("editor")
+        app.buttons["Save"].tap()
+        allowPrompts(8)
+        XCTAssertTrue(app.buttons["Options for Wake up"].waitForExistence(timeout:8))
+        capture("saved")
     }
 
     func testNightDetail() {

@@ -15,6 +15,7 @@ public struct Rule: Identifiable, Codable, Equatable, Sendable {
     public var tone: String?
     public var enabled = true
     public init() {}
+    public static let maxSteps = 5
 
     /// The kinds of mission in order. Setting it gives each its default settings.
     public var missions: [Mission] {

@@ -45,16 +45,20 @@ struct SettingsPage: View {
     @EnvironmentObject var store: AlarmStore
     @AppStorage("byEnabled") var byEnabled = false
     @AppStorage("retryDefault") var retry = 60
-    @AppStorage("roundDefault") var rounds = 3
+    @AppStorage("missionLimit") var limit = Attention.standard
+    @AppStorage("hushMissions") var hush = true
     @AppStorage("keepAlive") var keepAlive = true
     var body: some View {
         NavigationStack {
             List {
                 Section("Alarm defaults") {
                     Toggle("Enabled alarms first",isOn:$byEnabled)
-                    Stepper("Math rounds · \(rounds)",value:$rounds,in:1...50)
                     Stepper("Retry interval · \(retry)s",value:$retry,in:30...300,step:30)
                 }.listRowBackground(Color.panel)
+                Section {
+                    Toggle("Silence during missions",isOn:$hush)
+                    Picker("Ring again when idle for",selection:$limit) { ForEach(Attention.limits,id:\.self) { Text("\($0) seconds").tag($0) } }
+                } header: { Text("Missions") } footer: { Text("The alarm goes quiet while you work on a mission. If you stop, it rings again.") }.listRowBackground(Color.panel)
                 Section("Alarm delivery") {
                     Toggle("Stay ready in the background",isOn:$keepAlive)
                     Text("Plays silence when an alarm is due within 12 hours, so Daybreak can keep ringing after a system alert is stopped. Uses some battery. Pauses below 15% unless charging.").font(.footnote).foregroundStyle(.secondary)
@@ -69,28 +73,6 @@ struct SettingsPage: View {
                     LabeledContent("Daybreak",value:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "–")
                 }.listRowBackground(Color.panel)
             }.navigationTitle("Settings").scrollContentBackground(.hidden).background(Color.night)
-        }
-    }
-}
-
-struct MissionPicker: View {
-    @Binding var rule: Rule
-    @Environment(\.dismiss) var dismiss
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:10) {
-                    ForEach(Mission.allCases.filter{$0 != .none},id:\.self) { m in
-                        Button { rule.missions.append(m);rule.normalizeStages();dismiss() } label: {
-                            VStack(alignment:.leading,spacing:14){
-                                Image(systemName:m.symbol).font(.title).foregroundStyle(m.color)
-                                Text(m.name).font(.headline).multilineTextAlignment(.leading).foregroundStyle(.white)
-                            }.frame(maxWidth:.infinity,minHeight:96,alignment:.leading).padding(.horizontal,16).background(Color.panel,in:RoundedRectangle(cornerRadius:18))
-                        }
-                    }
-                }.padding(16)
-            }.background(Color.night).navigationTitle("Missions")
-            .toolbar {Button("Close"){dismiss()}}
         }
     }
 }

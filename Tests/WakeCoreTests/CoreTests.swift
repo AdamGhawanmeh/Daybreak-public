@@ -88,6 +88,12 @@ extension CoreTests {
         for m in Mission.allCases { XCTAssertTrue(m.counts.contains(m.defaultCount)); XCTAssertTrue(m.levels > m.defaultLevel) }
         XCTAssertEqual(Set(Mission.Group.allCases.flatMap(\.missions)),Set(Mission.allCases).subtracting([.none]),"every mission is offered once")
     }
+    func testEmergencyExit() {
+        XCTAssertEqual((0...5).map(EmergencyExit.rounds(used:)),[1,2,3,3,5,6])
+        XCTAssertEqual((0...5).map(EmergencyExit.length(used:)),[0,1,1,1,2,2])
+        XCTAssertEqual(Mission.allCases.filter { EmergencyExit.isOffered(for:Step($0)) },[.squat,.barcode,.photo,.hunt,.beat])
+        XCTAssertEqual((0..<7).filter { EmergencyExit.isOffered(for:Step(.math,level:$0)) },[5,6])
+    }
     /// An alarm exactly as 0.5 stored it.
     func testReadsAlarmsFromEarlierVersions() throws {
         let old = """

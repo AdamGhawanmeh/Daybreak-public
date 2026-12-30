@@ -76,10 +76,11 @@ struct Challenge: View {
                 }
                 Spacer()
                 if preview { Button("Close") { dismiss() }.buttonStyle(Pill()) }
-                else if a.mission.canEscape || (a.mission == .math && a.rule.level(at:a.stage) >= 6) {
+                else if a.step.map(EmergencyExit.isOffered) == true {
                     Button("Emergency Escape") { escape = true }.buttonStyle(Pill())
                 }
             }
+            if !preview { idle }
             if !preview && (a.departures ?? 0) > 0 { unfinished }
             VStack(spacing:8) {
                 HStack {
@@ -88,9 +89,9 @@ struct Challenge: View {
                         Text("Mission \(a.stage+1) of \(a.rule.missions.count)").font(.footnote.weight(.medium)).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("\(a.progress+1) / \(a.rule.rounds(at:a.stage))").monospacedDigit().contentTransition(.numericText()).accessibilityIdentifier("round")
+                    if (a.step?.rounds ?? 1) > 1 { Text("\(a.progress+1) / \(a.step?.rounds ?? 1)").monospacedDigit().contentTransition(.numericText()).accessibilityIdentifier("round") }
                 }.font(.headline)
-                ProgressView(value:Double(a.progress),total:Double(max(1,a.rule.rounds(at:a.stage)))).tint(a.mission.color)
+                ProgressView(value:Double(a.progress),total:Double(max(1,(a.step?.rounds ?? 1)))).tint(a.mission.color)
             }
             GeometryReader { area in
                 ScrollView {
@@ -101,7 +102,19 @@ struct Challenge: View {
             snooze
         }
         .animation(.snappy(duration:0.32),value:step)
+        .contentShape(Rectangle()).simultaneousGesture(TapGesture().onEnded { Watcher.shared.touch() })
         .padding(.horizontal,20).padding(.top,preview ? 20 : 8).padding(.bottom,10)
+    }
+    /// Runs out while nothing happens. At the end the alarm rings again.
+    private var idle: some View {
+        let left = Watcher.shared.left(at:now), limit = Watcher.shared.limit
+        return VStack(spacing:5) {
+            GeometryReader { bar in
+                Capsule().fill(.white.opacity(0.1))
+                Capsule().fill(left <= 5 ? Color.dawn : .white.opacity(0.55)).frame(width:bar.size.width*Double(left)/Double(max(1,limit)))
+            }.frame(height:4).animation(.linear(duration:1),value:left)
+            Text(left <= 10 ? "Rings again in \(left) s" : " ").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(left <= 5 ? Color.dawn : .secondary)
+        }.accessibilityElement(children:.combine)
     }
     private var unfinished: some View {
         Label("Still ringing. Finish the mission to stop.",systemImage:"lock.fill")
@@ -272,36 +285,39 @@ struct Escape: View {
     let a: Occurrence
     @EnvironmentObject var store: AlarmStore
     @State private var taps = 0
-    @State private var completed = 0
-    @State private var entry = ""
-    let pledge = "I am awake and will reset my mission."
-    var month: String {
-        let c = Calendar.current
-        return "\(c.component(.year,from:Date()))-\(c.component(.month,from:Date()))"
+    @State private var typed = 0
+    @State private var used = 0
+    private static let lines = [
+        ["I am awake now","I am getting up"],
+        ["I am awake and I will set up my mission again","This was the exception and not my new habit","I am standing up right after this sentence"],
+        ["I am awake, I am leaving my bed, and tonight I will choose a mission that I can finish at home","I skipped my mission again today, so tomorrow I will put my phone further away from my bed","Nobody made me set this alarm, I wanted to be up at this time and I still want it now"]
+    ]
+    private var month: String {
+        let c = Calendar.current.dateComponents([.year,.month],from:Date())
+        return "\(c.year ?? 0)-\(c.month ?? 0)"
     }
     var body: some View {
-        let count = (store.data.escapeMonth == month ? store.data.escapes : 0) + 1
+        let count = EmergencyExit.rounds(used:used), lines = Self.lines[EmergencyExit.length(used:used)]
         VStack(spacing:16) {
-            Image(systemName:"figure.run").font(.system(size:44)).foregroundStyle(Color.dawn).frame(width:96,height:96).background(Color.dawn.opacity(0.14),in:Circle())
             Text("Emergency Escape").font(.title2.bold())
-            if taps < 10 {
-                Text("This ends the alarm without the mission.").font(.subheadline).foregroundStyle(.secondary)
-                Button { taps += 1 } label: { Text("Tap \(10-taps) more times").contentTransition(.numericText(countsDown:true)) }.buttonStyle(Primary())
+            if taps < EmergencyExit.taps {
+                Image(systemName:"figure.run").font(.system(size:44)).foregroundStyle(Color.dawn).frame(width:96,height:96).background(Color.dawn.opacity(0.14),in:Circle())
+                Text("This ends the alarm without the mission. Every use this month makes the next one longer.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button { taps += 1; Watcher.shared.touch() } label: { Text("Tap \(EmergencyExit.taps-taps) more times").contentTransition(.numericText(countsDown:true)) }.buttonStyle(Primary())
             } else {
-                Text(pledge).font(.headline).multilineTextAlignment(.center)
-                TextField("Type the pledge",text:$entry,axis:.vertical).padding(14).background(Color.panel,in:RoundedRectangle(cornerRadius:13))
-                Button("Confirm \(completed+1) of \(count)") {
-                    completed += 1; entry = ""
-                    if completed >= count {
-                        do {
-                            try store.update { $0.escapeMonth = month; $0.escapes = count }
-                            Task { await store.finish(a,escaped:true) }
-                        } catch { store.message = error.localizedDescription }
-                    }
-                }.buttonStyle(Primary()).disabled(entry != pledge || store.busy).opacity(entry == pledge ? 1 : 0.45)
+                Text("Sentence \(min(typed+1,count)) of \(count)").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                Typist(phrases:lines,round:typed,seed:a.id) {
+                    typed += 1
+                    guard typed >= count else { return }
+                    do {
+                        try store.update { $0.escapeMonth = month; $0.escapes = used + 1 }
+                        Task { await store.finish(a,escaped:true) }
+                    } catch { store.message = error.localizedDescription }
+                }.id(typed).disabled(store.busy || typed >= count)
             }
         }.padding(24).frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.night)
         .animation(.snappy(duration:0.2),value:taps).presentationDetents([.medium,.large])
+        .onAppear { used = store.data.escapeMonth == month ? store.data.escapes : 0 }
     }
 }
 

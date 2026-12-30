@@ -14,11 +14,12 @@ extension AlarmStore {
             rule.weekdays = i == 2 ? [1,7] : Set(2...6)
             rule.enabled = i != 1
             rule.missions = i == 0 ? [.math,.photo] : (i == 1 ? [.squat] : [.shake])
+            if scene == "memory" { rule.steps = [Step(.memory,level:2)] } else if scene == "symbol" { rule.steps = [Step(.symbol,level:2)] } else if scene == "typing" { rule.steps = [MissionPicker.fresh(.typing)] } else if scene == "math" { rule.steps = [Step(.math,level:4)] }
             return Occurrence(rule,at:rule.next(after:Date())!)
         }
         if scene == "ring" || scene == "mission" {
             var rule = rows[0].rule
-            rule.missions = [.math,.memory]; rule.snoozeLimit = 2
+            rule.steps = [Step(.math,count:3,level:3),Step(.memory)]; rule.snoozeLimit = 2
             rows[0] = Occurrence(rule,at:Date().addingTimeInterval(-1))
             if scene == "mission" { rows[0].engaged = Date(); rows[0].progress = 1; rows[0].departures = 1 }
         }
@@ -41,7 +42,7 @@ extension AlarmStore {
         let environment = ProcessInfo.processInfo.environment
         if let ceiling = environment["DAYBREAK_CEILING"].flatMap(Int.init) { limitForTesting(ceiling) }
         var rule = Rule()
-        rule.title = "Seeded alarm"; rule.rounds = 2
+        rule.title = "Seeded alarm"; rule.steps = [Step(.math,count:2,level:1)]
         rule.retrySeconds = environment["DAYBREAK_RETRY"].flatMap(Int.init) ?? 60
         guard environment["DAYBREAK_DAILY"] != nil else {
             await replace(nil,with:Occurrence(rule,at:Date().addingTimeInterval(delay)),event:"Seeded")

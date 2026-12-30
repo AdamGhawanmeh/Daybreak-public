@@ -73,7 +73,7 @@ import WakeCore
 @MainActor final class Watcher {
     static let shared = Watcher()
     private var last = Date()
-    var limit: Int { UserDefaults.standard.object(forKey:"missionLimit") as? Int ?? Attention.standard }
+    var limit: Int { let value = UserDefaults.standard.integer(forKey:"missionLimit"); return value > 0 ? value : Attention.standard }
     func touch() { last = Date() }
     func left(at now: Date) -> Int { Attention.left(since:last,limit:limit,at:now) }
 }

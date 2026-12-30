@@ -38,6 +38,7 @@ import SwiftUI
                     return $0.substring.lowercased() == word && abs(t-t.rounded()) < 0.32
                 } ?? false
                 Task { @MainActor in
+                    if result != nil { Watcher.shared.touch() }
                     if hit { self?.matched = true }
                     else if error != nil { self?.message = "Recognition stopped. Use Emergency Escape." }
                 }

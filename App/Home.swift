@@ -7,40 +7,6 @@ extension Color {
     static let panel = Color(red:39.0/255,green:39.0/255,blue:42.0/255)
     static let sky = Color(red:0.37,green:0.78,blue:1)
 }
-extension Mission {
-    var name: String {
-        switch self {
-        case .hunt: return "Household item hunt"
-        case .barcode: return "QR / Barcode"
-        case .beat: return "Say it on beat"
-        case .steps: return "Walk"
-        default: return rawValue.capitalized
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .math: return "plus.forwardslash.minus"
-        case .typing: return "keyboard"
-        case .memory: return "square.grid.3x3.fill"
-        case .shake: return "iphone.radiowaves.left.and.right"
-        case .steps: return "figure.walk"
-        case .squat: return "figure.strengthtraining.traditional"
-        case .photo: return "camera.fill"
-        case .barcode: return "qrcode"
-        case .hunt: return "viewfinder"
-        case .beat: return "waveform"
-        case .none: return "alarm.fill"
-        }
-    }
-    var color: Color {
-        switch self {
-        case .math,.typing,.memory: return .sky
-        case .shake,.steps,.squat: return .mint
-        case .photo,.barcode,.hunt: return .orange
-        default: return .pink
-        }
-    }
-}
 struct Primary: ButtonStyle {
     func makeBody(configuration:Configuration) -> some View {
         configuration.label.font(.headline).frame(maxWidth:.infinity).frame(height:56)
@@ -263,13 +229,13 @@ struct Quick: View {
                     Text("System").tag(String?.none)
                     ForEach(["Pulse","Beacon"],id:\.self){Text($0).tag(Optional($0))}
                 }.pickerStyle(.segmented)
-                Toggle("Math mission",isOn:Binding(get:{!rule.missions.isEmpty},set:{rule.missions = $0 ? [.math] : []}))
+                Toggle("Math mission",isOn:Binding(get:{!rule.steps.isEmpty},set:{rule.steps = $0 ? [Step(.math,count:1)] : []}))
                 Spacer()
                 Button("Start quick alarm"){
                     let date = Date().addingTimeInterval(Double(minutes*60))
                     rule.hour = Calendar.current.component(.hour,from:date)
                     rule.minute = Calendar.current.component(.minute,from:date)
-                    rule.rounds = 1; rule.title = "Quick alarm"
+                    rule.steps = rule.steps.map { var s = $0; if s.mission == .math { s.count = 1 }; return s }; rule.title = "Quick alarm"
                     let new = Occurrence(rule,at:date)
                     dismiss()
                     Task {await store.replace(nil,with:new,event:"Quick alarm")}

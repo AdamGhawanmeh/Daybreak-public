@@ -101,3 +101,20 @@ public struct Step: Codable, Equatable, Identifiable, Sendable {
         targets = try c.decodeIfPresent([String].self, forKey: .targets) ?? []
     }
 }
+
+/// The way out of a mission that cannot be done, such as a photo of a place one is not at. Every use in a month makes the next one longer.
+public enum EmergencyExit {
+    public static let taps = 10
+    /// Missions that depend on a place, a thing, the body or a skill. The others can always be finished.
+    public static func isOffered(for step: Step) -> Bool {
+        switch step.mission {
+        case .photo, .barcode, .squat, .hunt, .beat: return true
+        case .math: return step.level >= 5
+        default: return false
+        }
+    }
+    /// Sentences to type, given earlier uses this month.
+    public static func rounds(used: Int) -> Int { used < 3 ? used + 1 : used == 3 ? 3 : used + 1 }
+    /// Sentences get longer: 0 short, 1 medium, 2 long.
+    public static func length(used: Int) -> Int { used == 0 ? 0 : used < 4 ? 1 : 2 }
+}
