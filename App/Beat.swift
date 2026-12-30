@@ -19,9 +19,12 @@ import SwiftUI
             message = "Speech and microphone permissions needed.";return
         }
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord,options:[.defaultToSpeaker])
-            try session.setActive(true)
+            // Waits for the ringer to let go of the session.
+            try await Offstage.sound {
+                try AVAudioSession.sharedInstance().setCategory(.playAndRecord,options:[.defaultToSpeaker])
+                try AVAudioSession.sharedInstance().setActive(true)
+            }
+            guard !Task.isCancelled else { stop(); return }
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.requiresOnDeviceRecognition = true
             request.shouldReportPartialResults = true
@@ -49,7 +52,7 @@ import SwiftUI
         engine.stop()
         if tapped {engine.inputNode.removeTap(onBus:0); tapped = false}
         job?.cancel(); job = nil
-        try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
+        Offstage.audio.async { try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation) }
     }
 }
 struct Beat: View {

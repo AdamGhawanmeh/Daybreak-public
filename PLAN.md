@@ -1,0 +1,42 @@
+# Plan
+
+Daybreak grows in milestones. Each one has its own branch, passes the core tests and the simulator checks, and produces
+two verified unsigned packages: `Daybreak.ipa` and `DaybreakWidgets.ipa`.
+
+Status: `[x]` finished and checked by CI, `[~]` written but not yet checked, `[ ]` open.
+
+## 0.5 (main)
+- [x] Both packages built and verified (build 6)
+- [ ] Known problem: the screen can freeze when an alarm comes due while Daybreak is open. Seen in a simulator recording. The fix is in 0.6.
+
+## 0.6 Missions (`v0.6`)
+- [~] Audio and AlarmKit calls off the main thread, so the ringing screen always appears
+- [~] Several missions per alarm, each with its own amount, difficulty and settings
+- [~] Item hunt, say it on beat, steps, barcode, shake, photo, squats, memory, typing, math, missing symbol
+- [~] A mission left alone rings again; silence during missions
+- [~] Emergency exit that takes longer each time it is used
+
+## 0.7 Alarms (`v0.7`)
+- [~] One weekly alert per repeating alarm that follows the time zone
+- [~] Wake Up Check that repeats until confirmed; unlimited snooze; missed alarms
+- [~] Volume, vibration, gentle wake-up, louder sound after 40 seconds, spoken time and label
+- [~] Sound library, own audio files; new editor; quick alarm; undo after deleting
+- [ ] More generated sounds, recording a sound
+- [ ] Settings: speaker, volume hold, list order, evening reminder to set an alarm, temperature unit
+- [ ] Alarm history for reports
+
+## 0.8 Sleep, morning and widgets (`v0.8`)
+- [~] Widgets, controls, Live Activity, shortcuts
+- [ ] Sleep phases, snoring, sleep score, sounds with timer, bedtime reminder
+- [ ] Today: weather (opt-in), feeling check, wake-up score, quotes
+- [ ] Onboarding
+- [ ] Habit alarms
+
+## Needs an iPhone
+- [ ] Alarm with the phone locked, in silent mode and in a Focus
+- [ ] Volume hold, speaker output with headphones connected
+- [ ] Camera, barcode, steps, squats and shaking thresholds
+- [ ] A night of sleep tracking: battery, phases, snoring
+
+## Left out on purpose
+Accounts, ads, subscriptions, points, shared rooms and anything else that needs a Daybreak server.
