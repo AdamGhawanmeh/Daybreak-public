@@ -2,7 +2,7 @@
 
 A personal iPhone alarm prototype written in SwiftUI. Alarm definitions, pending challenges and session history live in a SQLite database on the phone. No account or service is needed for alarm execution. The app contains no subscription or ad SDK.
 
-**Keep a separate trusted alarm.** This is an unsigned test build. The phone, signing profile, locked screen and overnight behavior have not been tested. System Stop can silence the current alert. After a force close only the retries already registered can ring. See [version 0.5](V05.md) for changes. Repeating alarms are registered for their next 7 scheduled days, so open the app at least once a week.
+**Keep a separate trusted alarm.** This is an unsigned test build. The phone, signing profile, locked screen and overnight behavior have not been tested. System Stop can silence the current alert. After a force close only the retries already registered can ring. See [the plan](PLAN.md) for what is finished and what is open. Repeating alarms keep ringing on their days without the app being opened. Their retry alerts are only registered for the next two days.
 
 ## Install a test build
 
@@ -17,9 +17,9 @@ A personal iPhone alarm prototype written in SwiftUI. Alarm definitions, pending
 Run `swift test` with Swift 6 and Foundation. A macOS runner with Xcode 26 or later and XcodeGen runs `bash scripts/build.sh Daybreak` or `bash scripts/build.sh DaybreakWidgets` followed by `bash scripts/smoke.sh Daybreak`. `bash scripts/lock.sh` leaves and force closes a mission in the simulator and checks the AlarmKit registrations. The packaging script synthesizes original signals and noise, generates the Xcode project, builds the simulator and device versions, and checks the unsigned archive. Inspect the simulator screenshot before accepting a build.
 
 - Sources/WakeCore owns calendar calculations, retry schedules, wake checks, snooze limits and mission progress.
-- Sources/WakeCore/Ringing.swift derives the ringing phase, backup schedule, audio handoff and keep-alive decision as pure functions. App/Ringing.swift applies them.
+- Sources/WakeCore/Ringing.swift derives the ringing phase, backup schedule, audio handoff and keep-alive decision as pure functions. App/Ringing.swift applies them, and App/Ringer.swift makes the sound. Audio and AlarmKit calls run off the main thread.
 - Sources/WakeCore/Schedule.swift plans the coming days, ends unfinished ones and ranks alerts when space is limited.
 - App/Store.swift persists state before registration, runs alarm operations one at a time and reconciles AlarmKit with the saved alarms. The retry button attempts outstanding registration and cancellation. Use it if the schedule is incomplete. A failed edit can leave old alarms pending or a replacement unregistered.
-- App/Challenge.swift and App/Beat.swift evaluate missions. Motion thresholds, photo similarity, classification and English speech timing are experimental. Use a reachable target. Low-difficulty math, typing, memory, steps and shake have no emergency escape.
+- App/Challenge.swift and App/Beat.swift evaluate missions. Motion thresholds, photo similarity, classification and English speech recognition are experimental. Use a reachable target. Most math levels, typing, memory, symbols, walking and shaking have no emergency escape.
 - App/Sleep.swift records optional local audio for up to 12 hours. An app timer keeps the loudest reading of each minute. Minutes it misses are marked as missing. Sources/WakeCore/SleepAnalysis.swift separates quiet from noisy minutes. It does not detect snoring or sleep stages. Record only with consent. Deleting a sleep session removes its audio. Reference photos persist separately.
-- [V05.md](V05.md) lists the known gaps. All code, sounds and artwork here were made for Daybreak.
+- [PLAN.md](PLAN.md) lists the known gaps. All code, sounds and artwork here were made for Daybreak.
