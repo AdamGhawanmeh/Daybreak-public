@@ -1,15 +1,15 @@
 import Foundation
 
 public enum Mission: String, Codable, CaseIterable, Sendable {
-    case none, math, typing, memory, shake, steps, squat, barcode, photo, hunt, beat, symbol
+    case none, math, typing, memory, shake, steps, squat, barcode, photo, hunt, beat, symbol, tapping, pairs, puzzle, colours
 
     public enum Group: String, CaseIterable, Sendable {
         case popular, actions, quizzes
         public var missions: [Mission] {
             switch self {
             case .popular: return [.hunt, .beat]
-            case .actions: return [.steps, .barcode, .shake, .photo, .squat]
-            case .quizzes: return [.memory, .typing, .math, .symbol]
+            case .actions: return [.steps, .barcode, .shake, .photo, .squat, .tapping]
+            case .quizzes: return [.pairs, .memory, .puzzle, .colours, .math, .symbol, .typing]
             }
         }
     }
@@ -18,7 +18,7 @@ public enum Mission: String, Codable, CaseIterable, Sendable {
     public enum Unit: Sendable { case rounds, times, steps, seconds, none }
     public var unit: Unit {
         switch self {
-        case .math, .typing, .memory, .symbol, .beat: return .rounds
+        case .math, .typing, .memory, .symbol, .beat, .tapping, .pairs, .puzzle, .colours: return .rounds
         case .shake, .squat: return .times
         case .steps: return .steps
         case .hunt: return .seconds
@@ -29,6 +29,8 @@ public enum Mission: String, Codable, CaseIterable, Sendable {
         switch self {
         case .math, .memory, .symbol: return 1...99
         case .typing, .beat: return 1...20
+        case .tapping, .pairs, .puzzle: return 1...10
+        case .colours: return 3...50
         case .shake: return 5...160
         case .steps: return 15...990
         case .squat: return 5...990
@@ -50,6 +52,7 @@ public enum Mission: String, Codable, CaseIterable, Sendable {
         case .shake: return 30
         case .steps, .squat: return 20
         case .hunt: return 40
+        case .colours: return 8
         default: return 1
         }
     }
@@ -58,10 +61,12 @@ public enum Mission: String, Codable, CaseIterable, Sendable {
         switch self {
         case .math: return 7
         case .memory, .symbol, .shake: return 5
+        case .pairs: return 4
+        case .tapping, .puzzle, .colours: return 3
         default: return 1
         }
     }
-    public var defaultLevel: Int { self == .shake ? 1 : 0 }
+    public var defaultLevel: Int { self == .shake || self == .pairs ? 1 : 0 }
 }
 
 /// One mission of an alarm, with its own settings.
@@ -79,6 +84,8 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
     public var targets: [String] = []
     /// Volume of the music in the beat mission. Quiet music is easier to be heard over.
     public var music = Step.musicLevels[0]
+    /// The built-in picture of a puzzle. Nil draws one for each round. A photo stored under the step's id comes first.
+    public var scene: String?
     public static let musicLevels = [0.2, 0.5, 0.8]
 
     public init(_ mission: Mission, count: Int? = nil, level: Int? = nil) {
@@ -95,7 +102,7 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
     /// the beat mission judges all of its rounds together.
     public var rounds: Int { mission.unit == .rounds && mission != .beat ? count : 1 }
 
-    private enum CodingKeys: String, CodingKey { case id, mission, count, level, phrases, codes, targets, music }
+    private enum CodingKeys: String, CodingKey { case id, mission, count, level, phrases, codes, targets, music, scene }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(try c.decode(Mission.self, forKey: .mission), count: try c.decodeIfPresent(Int.self, forKey: .count), level: try c.decodeIfPresent(Int.self, forKey: .level))
@@ -104,6 +111,7 @@ public struct Step: Codable, Hashable, Identifiable, Sendable {
         codes = try c.decodeIfPresent([String].self, forKey: .codes) ?? []
         targets = try c.decodeIfPresent([String].self, forKey: .targets) ?? []
         music = try c.decodeIfPresent(Double.self, forKey: .music) ?? music
+        scene = try c.decodeIfPresent(String.self, forKey: .scene)
     }
 }
 
@@ -115,6 +123,7 @@ public enum EmergencyExit {
         switch step.mission {
         case .photo, .barcode, .squat, .hunt, .beat: return true
         case .math: return step.level >= 5
+        case .tapping: return step.level >= 2
         default: return false
         }
     }

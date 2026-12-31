@@ -174,6 +174,10 @@ struct MissionStage: View {
             switch step.mission {
             case .math: Arithmetic(level:step.level,pass:pass)
             case .symbol: SymbolQuiz(level:step.level,pass:pass)
+            case .tapping: Tapper(level:step.level,pass:pass)
+            case .pairs: Pairs(level:step.level,pass:pass)
+            case .puzzle: Puzzler(step:step,pass:pass)
+            case .colours: ColourQuiz(level:step.level,pass:pass)
             case .memory: GridMemory(level:step.level,pass:pass)
             case .typing: Typist(phrases:step.phrases,round:a.progress,seed:a.id,pass:pass)
             case .shake,.steps,.squat: Mover(step:step,pass:pass)

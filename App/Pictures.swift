@@ -128,21 +128,24 @@ struct AlarmThumb: View {
 /// Built-in scenes in a row. `chosen` is nil while a photo is used.
 struct WallPicker: View {
     let chosen: String?
+    /// What the standard one is called here.
+    var first: String? = nil
+    var plain = true
     let choose: (String)->Void
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing:10) {
-                ForEach(Wall.all + [Wall(id:Wall.plain,name:"Plain")]) { wall in
-                    let on = chosen == wall.id
+                ForEach(Wall.all + (plain ? [Wall(id:Wall.plain,name:"Plain")] : [])) { wall in
+                    let on = chosen == wall.id, name = wall.id == Wall.standard ? first ?? wall.name : wall.name
                     Button { choose(wall.id) } label: {
                         VStack(spacing:6) {
-                            Group { if let name = Wall.thumb(wall.id) { Image(name).resizable().scaledToFill() } else { Color.dusk } }
+                            Group { if wall.id == Wall.standard, first != nil { Color.dusk.overlay(Image(systemName:"shuffle").font(.title).foregroundStyle(.white)) } else if let name = Wall.thumb(wall.id) { Image(name).resizable().scaledToFill() } else { Color.dusk } }
                                 .frame(width:74,height:118).clipShape(RoundedRectangle(cornerRadius:15,style:.continuous))
                                 .overlay(RoundedRectangle(cornerRadius:15,style:.continuous).strokeBorder(on ? Color.dawn : .clear,lineWidth:3))
                                 .overlay(alignment:.bottomTrailing) { if on { Image(systemName:"checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white,Color.dawn).font(.title3).padding(6) } }
-                            Text(wall.name).font(.caption.weight(on ? .bold : .medium)).foregroundStyle(on ? Color.primary : Color.secondary).lineLimit(1).minimumScaleFactor(0.7).frame(width:78)
+                            Text(name).font(.caption.weight(on ? .bold : .medium)).foregroundStyle(on ? Color.primary : Color.secondary).lineLimit(1).minimumScaleFactor(0.7).frame(width:78)
                         }
-                    }.buttonStyle(.plain).accessibilityLabel(wall.name).accessibilityAddTraits(on ? .isSelected : [])
+                    }.buttonStyle(.plain).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }.padding(.horizontal,16)
         }.scrollIndicators(.hidden)
@@ -270,7 +273,7 @@ struct MissionDemo: View {
     private var ground: String {
         switch mission {
         case .hunt,.beat,.none: return "ground-warm"
-        case .steps,.barcode,.shake,.photo,.squat: return "ground-move"
+        case .steps,.barcode,.shake,.photo,.squat,.tapping: return "ground-move"
         default: return "ground-mind"
         }
     }
@@ -352,6 +355,38 @@ struct MissionDemo: View {
             }
         case .math: ZStack { sum(["7","+","5","="],answer:p > 0.45 ? "12" : "?"); check(p,at:0.62) }
         case .symbol: ZStack { sum(["8",p > 0.45 ? "−" : "?","2","="],answer:"6"); check(p,at:0.62) }
+        case .tapping:
+            let down = Int(p*20) % 2 == 1
+            ZStack { Drawing("part-sun",170).scaleEffect(down ? 0.94 : 1).position(x:200,y:112); Drawing("part-hand",150).position(x:214,y:down ? 178 : 194); counter(Int(p*20)+1) }
+        case .pairs:
+            let faces = ["part-sun","part-mug","part-mug","part-sun"], up = [ease(p,0.08,0.18),ease(p,0.2,0.3)-ease(p,0.4,0.5),ease(p,0.72,0.8),ease(p,0.55,0.65)]
+            ZStack {
+                ForEach(0..<4,id:\.self) { i in
+                    let x = i == 0 ? up[0]-ease(p,0.4,0.5)+ease(p,0.55,0.6) : i == 3 ? up[3] : i == 1 ? up[1] : 0
+                    Group { if x > 0.5 { RoundedRectangle(cornerRadius:18,style:.continuous).fill(Color(red:1,green:0.98,blue:0.93)).overlay { Drawing(faces[i]).padding(8) } } else { Drawing("part-back") } }
+                        .frame(width:92,height:92).scaleEffect(x:abs(2*x-1),y:1).position(x:180+(i % 2 == 0 ? -54 : 54),y:130+(i < 2 ? -54 : 54))
+                }
+                check(p,at:0.72)
+            }
+        case .puzzle:
+            let swap = ease(p,0.3,0.55)
+            ZStack {
+                ForEach(0..<9,id:\.self) { i in
+                    let from = i == 2 ? 6 : i == 6 ? 2 : i, x = Double(from%3)+(Double(i%3)-Double(from%3))*swap, y = Double(from/3)+(Double(i/3)-Double(from/3))*swap
+                    Color.clear.overlay(alignment:.topLeading) { Image("wall-hills").resizable().frame(width:186,height:403).offset(x:-Double(i%3)*62,y:-Double(i/3)*62-150) }.frame(width:60,height:60).clipShape(RoundedRectangle(cornerRadius:9,style:.continuous))
+                        .overlay { RoundedRectangle(cornerRadius:9,style:.continuous).strokeBorder(.white,lineWidth:(i == 2 || i == 6) && p > 0.12 && p < 0.58 ? 4 : 0) }.position(x:180+(x-1)*62,y:130+(y-1)*62).zIndex(i == 2 || i == 6 ? 1 : 0)
+                }
+                check(p,at:0.62)
+            }
+        case .colours:
+            ZStack {
+                HStack(spacing:10) { Image(systemName:"square.fill"); Text("RED") }.font(.system(size:42,weight:.black,design:.rounded)).foregroundStyle(ColourTrap.Tint.blue.color).frame(width:230,height:88).background(Color(white:0.1),in:RoundedRectangle(cornerRadius:20,style:.continuous)).position(x:180,y:82)
+                ForEach(Array([ColourTrap.Tint.red,.blue,.green].enumerated()),id:\.offset) { i,tint in
+                    Image(systemName:tint.shape).font(.system(size:32)).foregroundStyle(tint.color).frame(width:72,height:66).background(Color(white:0.16),in:RoundedRectangle(cornerRadius:16,style:.continuous))
+                        .overlay { RoundedRectangle(cornerRadius:16,style:.continuous).strokeBorder(.white,lineWidth:i == 1 && p > 0.5 ? 4 : 0) }.position(x:98+Double(i)*82,y:186)
+                }
+                check(p,at:0.58)
+            }
         case .none: EmptyView()
         }
     }

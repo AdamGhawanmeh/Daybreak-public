@@ -256,6 +256,66 @@ final class LockTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout:8))
         expectSignals(0,"the routine leaves no alarm behind")
     }
+    /// The preview runs the real mission, so solving it once closes it.
+    func testColourTrap() {
+        app.launch()
+        app.buttons["Add alarm"].tap()
+        XCTAssertTrue(app.textFields["Alarm label"].waitForExistence(timeout:5))
+        for _ in 0..<3 where !app.buttons["Add mission"].isHittable { app.swipeUp() }
+        app.buttons["Add mission"].tap()
+        let tile = app.staticTexts["Colour trap"]
+        XCTAssertTrue(tile.waitForExistence(timeout:5))
+        for _ in 0..<3 where !tile.isHittable { app.swipeUp() }
+        tile.tap()
+        XCTAssertTrue(app.buttons["Preview"].waitForExistence(timeout:5))
+        app.buttons["Preview"].tap()
+        let word = app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH 'The word '")).firstMatch
+        XCTAssertTrue(word.waitForExistence(timeout:5))
+        capture("colours")
+        let ink = String(word.label.split(separator:" ").last ?? "")
+        app.buttons[ink].tap()
+        XCTAssertTrue(word.waitForNonExistence(timeout:5))
+        XCTAssertTrue(app.buttons["Add mission"].firstMatch.exists)
+    }
+    /// Saves a backup with the system's file page, deletes the alarm and brings it back.
+    func testBackup() {
+        app.launchEnvironment["DAYBREAK_SEED"] = "7200"
+        app.launch()
+        allowPrompts(8)
+        XCTAssertTrue(app.buttons["Options for Seeded alarm"].waitForExistence(timeout:8))
+        func openPage() {
+            app.tabBars.buttons["Settings"].tap()
+            let row = app.buttons["Backup"].firstMatch
+            for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+            row.tap()
+            XCTAssertTrue(app.buttons["Save a backup"].waitForExistence(timeout:5))
+        }
+        openPage()
+        app.buttons["Save a backup"].tap()
+        let save = app.navigationBars.buttons.matching(NSPredicate(format:"label IN {'Save','Move','Export'}")).firstMatch
+        if !save.waitForExistence(timeout:20) { let tree = XCTAttachment(string:app.debugDescription); tree.lifetime = .keepAlways; add(tree); capture("save-page") }
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Backup saved."].waitForExistence(timeout:10))
+        app.alerts.buttons["OK"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        deleteAlarm()
+        openPage()
+        app.buttons["Load a backup"].tap()
+        let file = app.cells.matching(NSPredicate(format:"label BEGINSWITH 'Daybreak 2'")).firstMatch
+        if !file.waitForExistence(timeout:20) { let tree = XCTAttachment(string:app.debugDescription); tree.lifetime = .keepAlways; add(tree); capture("open-page") }
+        file.tap()
+        let open = app.navigationBars.buttons["Open"]
+        if open.waitForExistence(timeout:2), open.isEnabled { open.tap() }
+        let replace = app.buttons["Replace"]
+        XCTAssertTrue(replace.waitForExistence(timeout:10))
+        capture("replace")
+        replace.tap()
+        XCTAssertTrue(app.staticTexts["Backup loaded."].waitForExistence(timeout:15))
+        app.alerts.buttons["OK"].tap()
+        app.tabBars.buttons["Alarm"].tap()
+        XCTAssertTrue(app.buttons["Options for Seeded alarm"].waitForExistence(timeout:5))
+        XCTAssertEqual(count("strays"),0)
+    }
     /// Daily alarms rest on vacation, and the schedule returns when it ends.
     func testVacation() {
         app.launchEnvironment["DAYBREAK_SEED"] = "3600"

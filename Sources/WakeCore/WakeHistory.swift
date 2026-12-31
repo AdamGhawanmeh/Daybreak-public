@@ -58,8 +58,13 @@ public struct WakeDay: Equatable, Sendable, Identifiable {
     public var minutes: Int? { up.map { max(0, Int(($0.timeIntervalSince(first) / 60).rounded())) } }
 
     public static func days(_ records: [WakeRecord], in week: DateInterval, calendar: Calendar = .current) -> [WakeDay] {
-        let inside = records.filter { $0.scheduled >= week.start && $0.scheduled < week.end }
-        return Dictionary(grouping: inside) { calendar.startOfDay(for: $0.scheduled) }.map { day, list in
+        mornings(records.filter { $0.scheduled >= week.start && $0.scheduled < week.end }, calendar: calendar).map { day, group in
+            WakeDay(day: day, first: group[0].scheduled, up: group.compactMap(\.finished).max(), alarms: group.count, snoozes: group.map(\.snoozes).reduce(0, +))
+        }.sorted { $0.day < $1.day }
+    }
+    /// The alarms of getting up on each day, earliest first.
+    static func mornings(_ records: [WakeRecord], calendar: Calendar) -> [Date: [WakeRecord]] {
+        Dictionary(grouping: records) { calendar.startOfDay(for: $0.scheduled) }.mapValues { list in
             let sorted = list.sorted { $0.scheduled < $1.scheduled }
             var group: [WakeRecord] = [], edge = sorted[0].scheduled
             // An evening reminder is an alarm too, but not part of getting up.
@@ -68,8 +73,8 @@ public struct WakeDay: Equatable, Sendable, Identifiable {
                 group.append(record)
                 edge = max(edge, record.finished ?? record.scheduled)
             }
-            return WakeDay(day: day, first: sorted[0].scheduled, up: group.compactMap(\.finished).max(), alarms: group.count, snoozes: group.map(\.snoozes).reduce(0, +))
-        }.sorted { $0.day < $1.day }
+            return group
+        }
     }
     /// Mean clock time of getting up in minutes after midnight, and mean minutes it took.
     public static func averages(_ days: [WakeDay], calendar: Calendar = .current) -> (up: Int, minutes: Int)? {

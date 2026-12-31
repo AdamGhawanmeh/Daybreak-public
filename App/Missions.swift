@@ -10,6 +10,10 @@ extension Mission {
         case .beat: return "Say it on beat"
         case .steps: return "Walk"
         case .symbol: return "Missing sign"
+        case .tapping: return "Fast tapping"
+        case .pairs: return "Pairs"
+        case .puzzle: return "Puzzle"
+        case .colours: return "Colour trap"
         default: return rawValue.capitalized
         }
     }
@@ -26,13 +30,17 @@ extension Mission {
         case .hunt: return "viewfinder"
         case .beat: return "waveform"
         case .symbol: return "equal.square.fill"
+        case .tapping: return "hand.tap.fill"
+        case .pairs: return "rectangle.on.rectangle.fill"
+        case .puzzle: return "puzzlepiece.fill"
+        case .colours: return "paintpalette.fill"
         case .none: return "alarm.fill"
         }
     }
     var color: Color {
         switch self {
-        case .math,.typing,.memory,.symbol: return .sky
-        case .shake,.steps,.squat,.barcode,.photo: return .leaf
+        case .math,.typing,.memory,.symbol,.pairs,.puzzle,.colours: return .sky
+        case .shake,.steps,.squat,.barcode,.photo,.tapping: return .leaf
         default: return .amber
         }
     }
@@ -49,6 +57,10 @@ extension Mission {
         case .typing: return "Type sentences without mistakes."
         case .math: return "Solve problems at your level."
         case .symbol: return "Fill in the operators an equation has lost."
+        case .tapping: return "Tap as fast as you can for ten seconds."
+        case .pairs: return "Turn over cards and find the pairs."
+        case .puzzle: return "Put a mixed-up picture back together."
+        case .colours: return "The word says one colour and shows another."
         case .none: return ""
         }
     }
@@ -166,6 +178,7 @@ struct StepEditor: View {
             VStack(spacing:12) {
                 MissionDemo(mission:step.mission).frame(maxWidth:300)
                 Text(step.mission.summary).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if step.mission == .tapping { Text("\(TapRace(level:step.level).goal) taps in 10 s").font(.system(size:26,weight:.bold,design:.rounded)).contentTransition(.numericText()) }
                 if step.mission == .math { Text(sample).font(.system(size:30,weight:.bold,design:.rounded)).contentTransition(.numericText()) }
             }.frame(maxWidth:.infinity).listRowBackground(Color.clear)
             if step.mission.levels > 1 {
@@ -184,6 +197,7 @@ struct StepEditor: View {
             }
             switch step.mission {
             case .typing: PhraseChooser(chosen:$step.phrases)
+            case .puzzle: PuzzlePicture(step:$step)
             case .barcode: codes
             case .beat:
                 Section { Picker("Music",selection:$step.music) { ForEach(Array(zip(Step.musicLevels,["Quiet","Medium","Loud"])),id:\.0) { Text($1).tag($0) } } } header: { InfoHeader("Music","Words are recognized on this iPhone, in English. Quiet music makes them easier to hear.") }

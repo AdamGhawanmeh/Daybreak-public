@@ -159,6 +159,7 @@ struct ReportPage: View {
     @State private var part = AlarmStore.scene == "wakes" || AlarmStore.scene == "month" ? Part.wake : .sleep
     @State private var day = Date()
     @State private var month = false
+    @State private var badges = false
     var body: some View {
         let week = ReportWeek.interval(containing:day)
         NavigationStack {
@@ -170,6 +171,7 @@ struct ReportPage: View {
                     switch part {
                     case .sleep: SleepWeek(week:week,sessions:store.data.sleep).id(week.start)
                     case .wake:
+                        Button { badges = true } label: { StreakCard(now:Date()) }.buttonStyle(.plain)
                         WakeWeek(week:week,records:store.data.wakes ?? []).id(week.start)
                         MonthCard(date:day,records:store.data.wakes ?? [])
                         log
@@ -178,6 +180,8 @@ struct ReportPage: View {
             }.defaultScrollAnchor(AlarmStore.scene == "month" ? .center : .top).background(Color.night).navigationTitle("Report")
             .navigationDestination(for:UUID.self) { NightDetail(id:$0) }
             .task { SleepTracker.shared.check() }
+            .sheet(isPresented:$badges) { BadgePage() }
+            .onChange(of:store.active) { _,value in if value != nil { badges = false } }
         }
     }
     private func navigation(_ week: DateInterval) -> some View {

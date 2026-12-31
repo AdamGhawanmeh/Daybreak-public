@@ -73,7 +73,7 @@ struct MorningSummary {
 }
 
 struct TodayView: View {
-    private enum Page: String, Identifiable { case feelings, score, forecast, place, lines; var id: String { rawValue } }
+    private enum Page: String, Identifiable { case feelings, score, forecast, place, lines, badges; var id: String { rawValue } }
     @EnvironmentObject var store: AlarmStore
     @Environment(\.scenePhase) private var phase
     @Binding var tab: Int
@@ -102,6 +102,7 @@ struct TodayView: View {
                 }
                 WeatherHeader(now:now,add:{ page = .place },open:{ page = .forecast })
                 FeelingCard(now:now) { page = .feelings }
+                Button { page = .badges } label: { StreakCard(now:now) }.buttonStyle(.plain).accessibilityIdentifier("streak")
                 Grid(horizontalSpacing:10,verticalSpacing:10) {
                     GridRow {
                         tile("Wake-up score","feeling-"+(["foggy","drowsy","clear","bright"][grade(morning)]),morning.wake.map { "\($0.points)" } ?? "–",WakeGrade(morning.wake?.points ?? 0).name) { page = .score }
@@ -120,6 +121,7 @@ struct TodayView: View {
             case .forecast: WeatherDetail(now:now)
             case .place: WeatherSetup()
             case .lines: SavedLinesPage()
+            case .badges: BadgePage()
             }
         }
         // A sheet would cover the ringing screen.

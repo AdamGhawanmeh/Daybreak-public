@@ -84,6 +84,7 @@ struct SettingsPage: View {
                 } header: { InfoHeader("Alarm delivery","Staying ready plays silence when an alarm is due within 12 hours, so Daybreak can keep ringing after a system alert is stopped. It uses some battery and pauses below 15% unless charging. A new repeat interval applies to new alarms.") }.listRowBackground(Color.panel)
                 Section {
                     RowLabel("Everything stays on this iPhone","hand.raised.fill",.blue)
+                    NavigationLink { BackupPage() } label: { RowLabel("Backup","externaldrive.fill",.orange) }
                     NavigationLink { SoundCredits() } label: { RowLabel("Where the sounds come from","music.note",.pink) }
                     LabeledContent("Daybreak",value:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "–")
                 } header: { Text("About").textCase(nil) }.listRowBackground(Color.panel)

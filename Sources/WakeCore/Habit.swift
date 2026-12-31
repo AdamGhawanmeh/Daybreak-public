@@ -18,7 +18,7 @@ public struct Habit: Codable, Hashable, Identifiable, Sendable {
     public var pauses: [Pause]?
     public static let maxGoal = 25, maxTimes = 6
     /// Missions that work anywhere and need no preparation.
-    public static let missions: [Mission] = [.hunt, .math, .memory, .typing]
+    public static let missions: [Mission] = [.hunt, .math, .memory, .typing, .tapping, .pairs, .colours]
     public init(title: String, emoji: String, goal: String, times: [Int], weekdays: Set<Int> = Set(1...7), created: Date = Date()) {
         self.title = title; self.emoji = emoji; self.goal = goal; self.times = times; self.weekdays = weekdays; self.created = created
     }

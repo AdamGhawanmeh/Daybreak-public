@@ -109,14 +109,14 @@ struct Dashboard: View {
             if let demo = ProcessInfo.processInfo.environment["DAYBREAK_DEMO"] {
                 try? await Task.sleep(for:.milliseconds(450))
                 let first = store.demonstrate(demo)
-                if ["math","memory","symbol","typing"].contains(demo) {route = .preview(first)}
+                if ["math","memory","symbol","typing","tapping","pairs","puzzle","colours"].contains(demo) {route = .preview(first)}
                 if demo == "missions" {route = .add; try? await Task.sleep(for:.milliseconds(900)); NotificationCenter.default.post(name:.init("demo"),object:nil)}
                 if demo == "editor" {route = .edit(first)}
                 if demo == "quick" {route = .quick}
                 if demo == "vacation" {route = .vacation}
                 if ["sleep","sounds"].contains(demo) {tab = 1}
                 if demo == "settings" {tab = 4}
-                if ["tones","step","walls","habit","score","steps","done"].contains(demo) {sample = true}
+                if ["tones","step","walls","habit","score","steps","badges","backup","puzzle-step","done"].contains(demo) {sample = true}
                 if ["report","wakes","month"].contains(demo) {tab = 3}
                 if demo == "today" {tab = 2}
                 Conductor.shared.beat()

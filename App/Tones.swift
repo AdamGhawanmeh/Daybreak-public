@@ -19,7 +19,7 @@ enum Tones {
         Group(id:"Loud",tones:[.init(id:"Beacon",name:"Beacon"),.init(id:"Siren",name:"Siren"),.init(id:"Buzzer",name:"Buzzer"),.init(id:"Rooster",name:"Rooster")])
     ]
     /// iOS looks for alert sounds that are not in the bundle here.
-    private static let folder = URL.libraryDirectory.appending(path:"Sounds")
+    static let folder = URL.libraryDirectory.appending(path:"Sounds")
     static var own: [Tone] {
         ((try? FileManager.default.contentsOfDirectory(atPath:folder.path)) ?? []).filter { $0.hasPrefix("own-") && $0.hasSuffix(".wav") }.sorted()
             .map { file in let id = String(file.dropLast(4)); return Tone(id:id,name:String(id.dropFirst(4))) }

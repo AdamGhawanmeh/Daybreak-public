@@ -1,6 +1,6 @@
 """Draws every picture in Daybreak: SVG sources in Art/, rendered into the asset catalogs.
 Usage: python3 scripts/art.py [sheet.png]   Needs rsvg-convert and Pillow. The results are committed, so building the app does not run it."""
-import io, json, random, shutil, subprocess, sys
+import io, json, math, random, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PIL import Image, ImageChops
@@ -201,6 +201,25 @@ def awake(sh): return at(0, -12, sun(sh, "proud", 58)) + at(0, 66, rect(-104, -4
 def gave_up(sh): return at(0, 0, sun(sh, "groggy", 54)) + at(-54, 46, cloud(sh, s=.9)) + at(64, 52, cloud(sh, s=.75))
 def quick(sh): return shadow(98, 70) + rect(-13, -104, 26, 22, 7, "#4B4470") + at(0, 8, circ(0, 0, 82, sh.lin("#FFB765", "#F0703E")), circ(0, 0, 66, "#FFF9EC"), path("M0 0V-58A58 58 0 0 1 52 26Z", "#FC314C", opacity=.9), "".join(f'<g transform="rotate({a})">{rect(-3, -60, 6, 11, 3, "#4B4470")}</g>' for a in range(0, 360, 30)), circ(0, 0, 9, "#4B4470")) + pen("M66 -58L80 -72", "#4B4470", 13)
 
+def medal(sh, a, b, *inner):
+    """A scalloped medal on two ribbons."""
+    edge = "".join(circ(round(76*math.cos(math.radians(t)), 1), round(76*math.sin(math.radians(t)) - 12, 1), 11, b) for t in range(0, 360, 20))
+    return path("M-44 34L-58 96L-30 82L-12 98L0 44Z", "#E8475F") + path("M44 34L58 96L30 82L12 98L0 44Z", "#FC314C") + edge + circ(0, -12, 76, b) + circ(0, -12, 66, sh.lin(a, b)) + circ(0, -12, 66, "none", stroke="#fff", stroke_width=4, opacity=.45) + at(0, -12, *inner)
+def flame(sh, s=1): return at(0, 0, path("M0 -46Q8 -20 26 -4Q42 14 30 34Q18 48 0 48Q-20 48 -31 32Q-40 12 -22 -6Q-20 8 -10 8Q-14 -22 0 -46Z", "#FFF3D6"), path("M2 4Q14 16 10 30Q6 40 -2 40Q-14 38 -14 26Q-12 18 -4 20Q-6 10 2 4Z", "#FF8650"), s=s)
+badges = dict(first=lambda sh: medal(sh, "#FFD36E", "#F79A3C", sun(sh, "happy", 30, 10, "#FFF3D6")),
+    days3=lambda sh: medal(sh, "#FFA98A", "#E8623E", at(0, -36, flame(sh, .42)), at(0, 36, label("3", 0, 0, 58))),
+    days7=lambda sh: medal(sh, "#FF8E9E", "#D93A5C", at(0, -36, flame(sh, .42)), at(0, 36, label("7", 0, 0, 58))),
+    days30=lambda sh: medal(sh, "#C9A6FF", "#7A4FD0", at(0, -36, flame(sh, .42)), at(0, 36, label("30", 0, 0, 58))),
+    days100=lambda sh: medal(sh, "#6FC1F0", "#2B5FC4", at(0, -36, flame(sh, .42)), at(0, 36, label("100", 0, 0, 46))),
+    early=lambda sh: medal(sh, "#5B62B8", "#2E2F6E", at(-8, 0, moon(sh, None, 30)), star(34, -26, 9, "#FFF3D6"), star(26, 22, 6, "#FFF3D6")),
+    calm=lambda sh: medal(sh, "#8FCBFF", "#3E86E8", at(0, 2, bell_small(sh), s=.95), pen("M-38 36L38 -36", "#3E86E8", 15), pen("M-38 36L38 -36", "#fff", 8)),
+    quick=lambda sh: medal(sh, "#FFE08A", "#F0A028", path("M10 -48L-28 8H-4L-12 48L30 -10H4L14 -48Z", "#fff")),
+    weekend=lambda sh: medal(sh, "#7FE0C6", "#2B8F8A", at(-20, -8, sun(sh, None, 19, 10)), at(16, 14, moon(sh, None, 20))),
+    brain=lambda sh: medal(sh, "#B7B0FF", "#5A5BC9", at(0, 2, blocks(sh, ((-19, 16, "7", "#FF9A8A", "#E8475F", -6), (20, 16, "+", "#FFD36E", "#F79A3C", 6), (0, -24, "?", "#7FE0C6", "#2FA892", 3))), s=.68)),
+    routine=lambda sh: medal(sh, "#A9E6B8", "#3F9C62", at(0, -2, listed(sh), s=.6)),
+    nights=lambda sh: medal(sh, "#8E95F5", "#3D3F9E", at(-4, 6, moon(sh, "asleep", 32, cap=True))))
+def back(sh): return rect(-90, -90, 180, 180, 34, sh.lin("#FF9A8A", "#E8475F")) + rect(-74, -74, 148, 148, 24, "none", stroke="#fff", stroke_width=5, opacity=.4) + star(0, 0, 40, "#fff", opacity=.8)
+def saved(sh): return at(0, 0, path("M-92 -44Q-92 -62 -74 -62H-30L-12 -42H74Q92 -42 92 -24V62Q92 80 74 80H-74Q-92 80 -92 62Z", sh.lin("#FFC98A", "#F27A5E")), rect(-78, -24, 156, 90, 12, "#FFF9EC"), path("M-92 0Q-92 -10 -80 -10H80Q92 -10 92 0V62Q92 80 74 80H-74Q-92 80 -92 62Z", sh.lin("#FFD36E", "#F79A3C")), at(0, 34, sun(sh, "calm", 24)), s=1.15) + star(-104, -84, 12, "#FFC23C") + star(112, -70, 9, "#FFC23C")
 def vacation(sh):
     palm = pen("M52 62Q44 2 66 -52", "#8A5A44", 13) + "".join(path(d, c) for d, c in (("M66 -54Q18 -92 -14 -48Q30 -66 66 -54Z", "#2FA892"), ("M66 -54Q20 -56 14 -8Q38 -44 66 -54Z", "#237F74"), ("M66 -54Q104 -96 138 -54Q100 -68 66 -54Z", "#2FA892"), ("M66 -54Q110 -56 116 -8Q96 -44 66 -54Z", "#237F74"), ("M66 -54Q56 -100 92 -116Q74 -84 66 -54Z", "#43C2A8"))) + circ(60, -46, 8, "#C9731E") + circ(74, -44, 8, "#A85A1E")
     shades = path("M-34 -8H-3Q-3 14 -18 14Q-33 14 -34 -8Z", INK) + path("M3 -8H34Q33 14 18 14Q3 14 3 -8Z", INK) + pen("M-34 -8H34", INK, 6) + pen("M-27 -3L-21 6M10 -3L16 6", "#fff", 4, opacity=.6)
@@ -221,8 +240,9 @@ spots = {"feeling": dict(foggy=foggy, drowsy=drowsy, fair=fair, clear=clear, bri
     "sound": dict(Surf=surf, Rain=rainy, Roof=roof, Stream=stream, Breeze=breeze, Fire=fire, Crickets=crickets, Fan=fan, Cabin=cabin, Heartbeat=heartbeat, Drone=drone, Thunder=thunder, Purr=purr, Bowl=bowl, Piano=piano,
         Noise=lambda sh: waves(sh, "#8FA3C9", "#5B6B94", (40, 66, 52, 74, 46, 70, 58, 72, 50, 38)), Pink=lambda sh: waves(sh, "#FFB3CC", "#E8627A", (84, 70, 74, 56, 60, 46, 48, 36, 34, 26)), Brown=lambda sh: waves(sh, "#D9A47A", "#8A5A44", (100, 82, 64, 50, 40, 32, 26, 20, 16, 12)),
         Classic=bell, Gentle=birds, Upbeat=upbeat, Loud=beacon, Own=own, Silent=silent),
+    "badge": badges,
     "sky": dict(clear=w_sun, clearNight=w_moon, partly=w_partly, partlyNight=w_night, cloudy=w_cloud, fog=w_fog, drizzle=w_drizzle, rain=w_rain, snow=w_snow, sleet=w_sleet, storm=w_storm)}
-wides = dict(hello=hello, doing=doing, yours=yours, permission=permission, ready=ready, noAlarm=no_alarm, noNight=no_night, noReport=no_report, noLines=no_quotes, awake=awake, gaveUp=gave_up, quick=quick, vacation=vacation)
+wides = dict(hello=hello, doing=doing, yours=yours, permission=permission, ready=ready, noAlarm=no_alarm, noNight=no_night, noReport=no_report, noLines=no_quotes, awake=awake, gaveUp=gave_up, quick=quick, vacation=vacation, backup=saved)
 
 # Pieces that move in the short demonstrations of the missions
 WALK = (dict(head=(8, -74), neck=(2, -50), hip=(-4, -4), elbow1=(24, -30), hand1=(42, -44), elbow2=(-24, -30), hand2=(-34, -8), knee1=(22, 20), foot1=(20, 56), knee2=(-16, 26), foot2=(-44, 44)),
@@ -233,7 +253,7 @@ def lens(sh): return at(-12, -12, pen("M44 44L84 82", "#7A3550", 20), pen("M44 4
 def hand(sh): return at(0, 20, path("M-10 -46A10 10 0 0 1 10 -46V-6L36 0Q50 4 48 18L42 54Q40 66 28 66H-8Q-18 66 -24 58L-46 24Q-50 14 -40 10Q-32 8 -26 16L-10 32Z", "#F2B48C"), pen("M10 -6V14M26 -3V16", "#D98F68", 4), rect(-14, 62, 48, 20, 8, "#FC314C"))
 def label_card(sh): return rect(-62, -44, 124, 88, 14, sh.lin("#FFFFFF", "#F1E7DA")) + "".join(rect(x*1.0, -26, w, 52, 1, INK) for x, w in ((-44, 6), (-34, 3), (-27, 8), (-14, 3), (-7, 5), (3, 9), (16, 3), (23, 6), (34, 3), (40, 5)))
 parts = dict(phone=lambda sh: phone(sh, at(0, 4, sun(sh, "happy", 17, 10)), 88, 152), mug=lambda sh: at(0, 14, mug(sh)), lens=lens, hand=hand, code=label_card, camera=camera, sun=lambda sh: sun(sh, "happy", 52),
-    walkA=lambda sh: person(sh, WALK[0]), walkB=lambda sh: person(sh, WALK[1]), squatA=lambda sh: at(0, 14, person(sh, SQUAT[0], ("#FFB765", "#F0883E"), w=17)), squatB=lambda sh: at(0, 14, person(sh, SQUAT[1], ("#FFB765", "#F0883E"), w=17)))
+    back=back, walkA=lambda sh: person(sh, WALK[0]), walkB=lambda sh: person(sh, WALK[1]), squatA=lambda sh: at(0, 14, person(sh, SQUAT[0], ("#FFB765", "#F0883E"), w=17)), squatB=lambda sh: at(0, 14, person(sh, SQUAT[1], ("#FFB765", "#F0883E"), w=17)))
 
 def everything():
     """Name, picture, width in pixels, and whether it covers its whole area."""

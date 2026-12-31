@@ -15,6 +15,10 @@ extension AlarmStore {
             rule.enabled = i != 1
             rule.missions = i == 0 ? [.math,.photo] : (i == 1 ? [.squat] : [.shake])
             if scene == "memory" { rule.steps = [Step(.memory,level:2)] } else if scene == "symbol" { rule.steps = [Step(.symbol,level:2)] } else if scene == "typing" { rule.steps = [MissionPicker.fresh(.typing)] } else if scene == "math" { rule.steps = [Step(.math,level:4)] }
+            if scene == "tapping" { rule.steps = [Step(.tapping,level:1)] }
+            if scene == "pairs" { rule.steps = [Step(.pairs,level:2)] }
+            if scene == "puzzle" { rule.steps = [Step(.puzzle)]; rule.steps[0].scene = "lake" }
+            if scene == "colours" { rule.steps = [Step(.colours,level:1)] }
             return Occurrence(rule,at:rule.next(after:Date())!)
         }
         if scene == "ring" || scene == "mission" {
@@ -74,6 +78,7 @@ extension AlarmStore {
                 habit.times.dropLast(back % 4 == 2 ? 1 : 0).map { HabitEntry(habit:habit.id,scheduled:day.addingTimeInterval(Double($0*60)),state:.done) }
             }.filter { $0.scheduled < Date() }
         }
+        data.routinesDone = (0..<4).map { Date().addingTimeInterval(Double(-$0)*86400) }
         registered = rows.reduce(into:[]) { $0.formUnion($1.alertIDs) }
         return rows[0]
     }
@@ -113,6 +118,9 @@ struct DemoScreen: View {
         case "step": NavigationStack { StepEditor(step:MissionPicker.fresh(.memory),action:"Add mission") { _ in } }
         case "walls": ScrollView { WallPicker(chosen:"ocean") { _ in }.padding(.vertical,20); LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:2)) { ForEach(Mission.allCases,id:\.self) { MissionDemo(mission:$0) } }.padding() }.background(Color.night)
         case "habit": HabitEditor(old:nil)
+        case "badges": BadgePage()
+        case "backup": NavigationStack { BackupPage() }
+        case "puzzle-step": NavigationStack { StepEditor(step:MissionPicker.fresh(.puzzle),action:"Add mission") { _ in } }
         case "steps": NavigationStack { RoutineSettings(steps:$rule.routine) }.onAppear { rule.routine = Array(RoutineStep.ideas[0...2]) }
         case "score": ScorePage(morning:MorningSummary(store,on:Date()))
         default: Scenery("awake")
