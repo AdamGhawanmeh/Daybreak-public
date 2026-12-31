@@ -236,7 +236,7 @@ final class LockTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(board).firstMatch.waitForExistence(timeout:5))
         app.buttons["Close"].firstMatch.tap()
         app.buttons["Add mission"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Memory"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["Remove Memory"].waitForExistence(timeout:5),"the mission has its slot")
         capture("editor")
         app.buttons["Save"].tap()
         allowPrompts(8)

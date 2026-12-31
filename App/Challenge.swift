@@ -61,17 +61,16 @@ struct Challenge: View {
     }
     private var ringing: some View {
         VStack(spacing:0) {
-            Image(systemName:"alarm.waves.left.and.right.fill").font(.system(size:34))
-                .symbolEffect(.pulse,options:.repeating,isActive:!still).accessibilityHidden(true).padding(.top,54)
-            ClockText(date:now,size:88).padding(.top,10)
-            Text(a.rule.label).font(.title3.weight(.semibold)).multilineTextAlignment(.center).padding(.top,2)
+            Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.title3.weight(.semibold)).padding(.top,54)
+            ClockText(date:now,size:104)
+            Text(a.rule.label).font(.title3.weight(.semibold)).multilineTextAlignment(.center).opacity(0.85)
             if !a.rule.goal.isEmpty { Text(a.rule.goal).font(.title2.bold()).multilineTextAlignment(.center).padding(.top,14) }
             Spacer()
             if a.mission != .none {
                 HStack(spacing:14) {
                     ForEach(Array(a.rule.missions.enumerated()),id:\.offset) { i,m in
                         VStack(spacing:6) {
-                            Image(m.picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:14,style:.continuous)).frame(maxWidth:a.rule.missions.count == 1 ? 168 : 108).accessibilityHidden(true)
+                            Image(m.picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:14,style:.continuous)).frame(maxWidth:a.rule.missions.count == 1 ? 96 : 72).accessibilityHidden(true)
                                 .overlay(alignment:.topTrailing) { if i < a.stage { Image(systemName:"checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white,Color.leaf).font(.title3).padding(5) } }
                             Text(m.name).font(.footnote.weight(.semibold))
                         }
@@ -100,7 +99,7 @@ struct Challenge: View {
                         .transition(still ? .opacity : .asymmetric(insertion:.move(edge:.trailing).combined(with:.opacity),removal:.move(edge:.leading).combined(with:.opacity)))
                 }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
             }
-            snooze.padding(.top,10)
+            smallSnooze.padding(.top,10)
         }
         .animation(.snappy(duration:0.32),value:step)
         .contentShape(Rectangle()).simultaneousGesture(TapGesture().onEnded { Watcher.shared.touch() })
@@ -149,9 +148,14 @@ struct Challenge: View {
             Rectangle().fill(left <= 5 ? Color.dawn : .white.opacity(0.7)).frame(width:bar.size.width*Double(left)/Double(max(1,limit)))
         }.frame(height:3).animation(.linear(duration:1),value:left).accessibilityHidden(true)
     }
+    private var snoozeTitle: String { "Snooze \(a.rule.snoozeMinutes) min" + (a.snoozesLeft.map { " · \($0) left" } ?? "") }
+    /// Next to a mission it stays small. The task comes first.
+    @ViewBuilder private var smallSnooze: some View {
+        if working, a.snoozed(now:now) != nil { Button(snoozeTitle) { Task { await store.snooze(a) } }.buttonStyle(Pill()) }
+    }
     @ViewBuilder private var snooze: some View {
         if !preview, phase != .early, a.snoozed(now:now) != nil {
-            Button("Snooze \(a.rule.snoozeMinutes) min" + (a.snoozesLeft.map { " · \($0) left" } ?? "")) { Task { await store.snooze(a) } }.buttonStyle(Secondary())
+            Button(snoozeTitle) { Task { await store.snooze(a) } }.buttonStyle(Secondary())
         }
     }
     private func passed() {

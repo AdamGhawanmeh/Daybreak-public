@@ -76,11 +76,11 @@ struct Editor: View {
         NavigationStack {
             Form {
                 VStack(spacing:2) {
-                    DatePicker("Time",selection:$time,displayedComponents:.hourAndMinute).datePickerStyle(.wheel).labelsHidden().frame(maxWidth:.infinity,maxHeight:168).clipped()
                     Ticking { now in
                         if let date = draft.next(after:now) { Text("Rings in \(until(date,from:now))").font(.footnote.weight(.semibold)).foregroundStyle(Color.dawn).contentTransition(.numericText()).accessibilityIdentifier("ringsIn").alignmentGuide(.listRowSeparatorLeading) { _ in 0 }.frame(maxWidth:.infinity) }
                         else { Text("This time has passed").font(.footnote.weight(.semibold)).foregroundStyle(Color.gold).frame(maxWidth:.infinity) }
                     }
+                    DatePicker("Time",selection:$time,displayedComponents:.hourAndMinute).datePickerStyle(.wheel).labelsHidden().frame(maxWidth:.infinity,maxHeight:168).clipped()
                 }
                 HStack(spacing:12) {
                     EmojiField(emoji:$r.emoji)
@@ -202,27 +202,46 @@ struct Editor: View {
             }
             Toggle("Every day",isOn:Binding(get:{ r.weekdays.count == 7 },set:{ r.weekdays = $0 ? Set(1...7) : Set(2...6) }))
     }
+    /// A row of slots: the missions in their order, then a plus, then what is still free.
     private var missions: some View {
         Section {
-            ForEach(r.steps) { step in
-                Button { editing = step } label: {
-                    HStack(spacing:12) {
-                        MissionThumb(mission:step.mission,size:42)
-                        VStack(alignment:.leading,spacing:1) {
-                            Text(step.mission.name).foregroundStyle(Color.primary)
-                            Text(step.detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            ScrollView(.horizontal) {
+                HStack(alignment:.top,spacing:10) {
+                    ForEach(Array(r.steps.enumerated()),id:\.element.id) { i,step in slot(step,at:i) }
+                    if r.steps.count < Rule.maxSteps {
+                        Button { picker = true } label: {
+                            Image(systemName:"plus").font(.title2.weight(.semibold)).foregroundStyle(Color.dawn).frame(width:78,height:78).background(Color.dawn.opacity(0.12),in:RoundedRectangle(cornerRadius:16,style:.continuous))
+                        }.buttonStyle(.plain).accessibilityLabel("Add mission").padding(.top,8)
+                        ForEach(0..<(Rule.maxSteps-r.steps.count-1),id:\.self) { _ in
+                            RoundedRectangle(cornerRadius:16,style:.continuous).strokeBorder(Color.primary.opacity(0.12),lineWidth:1.5).frame(width:78,height:78).padding(.top,8).accessibilityHidden(true)
                         }
-                        Spacer()
-                        Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain)
-            }
-            .onMove { r.steps.move(fromOffsets:$0,toOffset:$1) }.onDelete { r.steps.remove(atOffsets:$0) }
-            if r.steps.count < Rule.maxSteps { Button("Add mission",systemImage:"plus.circle.fill") { picker = true } }
+                    }
+                }.padding(.horizontal,16).padding(.top,6).padding(.bottom,12).animation(.snappy,value:r.steps)
+            }.scrollIndicators(.hidden).listRowInsets(EdgeInsets())
         } header: {
-            HStack { Text("Missions"); Spacer(); if r.steps.count > 1 { EditButton().font(.footnote) } }
+            HStack { Text("Missions").textCase(nil); Spacer(); Text("\(r.steps.count) / \(Rule.maxSteps)").monospacedDigit().foregroundStyle(.secondary) }
         } footer: { if r.steps.isEmpty { Text("Without a mission the alarm stops with one tap.") } }
     }
+    private func slot(_ step: Step,at i: Int) -> some View {
+        Button { editing = step } label: {
+            VStack(spacing:4) {
+                MissionThumb(mission:step.mission,size:78)
+                Text(step.mission.name).font(.caption.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.7)
+            }.frame(width:78).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(step.mission.name).accessibilityValue(step.detail).accessibilityHint("Mission \(i+1) of \(r.steps.count)")
+        .padding(.top,8)
+        .overlay(alignment:.topTrailing) {
+            Button { remove(step) } label: {
+                Image(systemName:"xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white,Color.gray).font(.title3).frame(width:36,height:36).contentShape(Rectangle())
+            }.buttonStyle(.plain).offset(x:12,y:-4).accessibilityLabel("Remove \(step.mission.name)")
+        }
+        .contextMenu {
+            if i > 0 { Button("Earlier",systemImage:"arrow.left") { r.steps.swapAt(i,i-1) } }
+            if i < r.steps.count-1 { Button("Later",systemImage:"arrow.right") { r.steps.swapAt(i,i+1) } }
+            Button("Remove",systemImage:"trash",role:.destructive) { remove(step) }
+        }
+    }
+    private func remove(_ step: Step) { r.steps.removeAll { $0.id == step.id } }
 }
 
 /// One emoji in front of the label. The emoji keyboard cannot be requested, so anything else is ignored.

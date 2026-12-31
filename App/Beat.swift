@@ -107,7 +107,7 @@ struct Beat: View {
                         let i = round*BeatScore.cells + cell, now = stage == .playing && i == beat
                         Text(score.cues[i]).font(.title3.weight(.semibold)).frame(maxWidth:.infinity,minHeight:58)
                             .foregroundStyle(now ? Color.black : hits.contains(i) ? .mint : .white.opacity(i < beat ? 0.35 : 0.85))
-                            .background(now ? Color.orange : hits.contains(i) ? .mint.opacity(0.16) : .panel,in:RoundedRectangle(cornerRadius:14,style:.continuous))
+                            .background { Raised(fill:now ? .orange : hits.contains(i) ? .mint.mix(with:.key,by:0.75) : .key,down:now) }
                             .scaleEffect(now ? 1.05 : 1)
                     }
                 }.animation(.snappy(duration:0.14),value:beat)

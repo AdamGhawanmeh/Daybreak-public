@@ -53,6 +53,9 @@ Camera, motion, microphone, audio output and the Lock Screen cannot be checked b
 
 ## 0.11 Missions, streaks and backup (`v0.11`)
 - [~] Fast tapping, picture pairs, picture puzzle and colour trap
+- [~] Calmer mission screen: one slim row, a plain background, the time left as a line along the top, raised keys, typing straight into the sentence
+- [~] Fast tapping counts short taps. On an iPhone the scroll view kept them
+- [~] Missions as a row of picture slots in the editor; the date and a larger clock while ringing
 - [~] Streak of mornings finished within ten minutes, and twelve badges
 - [~] Everything saved to one file and loaded again
 
