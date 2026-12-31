@@ -27,6 +27,8 @@ final class LockTests: XCTestCase {
         }
     }
     private func count(_ id: String) -> Int {
+        // The "Good morning!" picture covers the screen for a moment and takes every tap.
+        XCTAssertTrue(app.staticTexts["Alarm complete"].waitForNonExistence(timeout:6))
         let tab = app.tabBars.buttons["Settings"]
         XCTAssertTrue(tab.waitForExistence(timeout:5))
         tab.tap()
