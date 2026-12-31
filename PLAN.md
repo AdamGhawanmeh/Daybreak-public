@@ -39,11 +39,11 @@ Camera, motion, microphone, audio output and the Lock Screen cannot be checked b
 - [x] Names for saved barcodes; optional weather notification after getting up
 
 ## 0.9 Pictures, sounds and look (`v0.9`)
-- [~] 108 drawings of our own: missions, scenes, habits, feelings, weather, sounds and nine alarm backgrounds (`scripts/art.py`)
-- [~] Pictures first on every screen, short labels, explanations behind an info button
-- [~] Each mission shows a short moving demonstration in its settings
-- [~] Light and dark look that follows the iPhone; sleep and ringing stay dark
-- [~] Public-domain recordings for 13 sleep loops and 12 alarm sounds, listed in `SOUNDS.md`; loops without a seam
+- [x] 108 drawings of our own: missions, scenes, habits, feelings, weather, sounds and nine alarm backgrounds (`scripts/art.py`)
+- [x] Pictures first on every screen, short labels, explanations behind an info button
+- [x] Each mission shows a short moving demonstration in its settings
+- [x] Light and dark look that follows the iPhone; sleep and ringing stay dark
+- [x] Public-domain recordings for 13 sleep loops and 12 alarm sounds, listed in `SOUNDS.md`; loops without a seam
 
 ## 0.10 Waking up (`v0.10`)
 - [~] Sunrise while an alarm rings, with the screen getting brighter
