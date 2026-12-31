@@ -31,6 +31,8 @@ Record the phone model, iOS version and signing method. Use a separate backup al
 | Smart wake-up | Set 30 minutes and start a sleep session with Movement on, phone on the mattress. Note when the soft sound starts. Tap Sleep until: it is quiet and the alarm still rings at its time. On another morning get up early: nothing rings at the set time. |
 | Vacation | Set a daily and a one-day alarm inside a vacation. Only the one-day alarm rings. The daily one is back on the first day after it. |
 | Morning routine | Finish an alarm, leave Daybreak in the first step and wait. A reminder comes every five minutes. Finish: no more reminders. |
+| New missions | Solve fast tapping at each level with two fingers, pairs, a puzzle with your own photo and the colour trap. |
+| Backup | Save a backup to Files, change some alarms and load it. Alarms, photos and own sounds are back, and Unmatched signals is 0. Undo the last load brings the changes back. |
 | Daily readiness | Repeat critical locked tests three times. Run an overnight trial with an independent alarm. Fail readiness on missed delivery, stale retries or lost state. |
 
 A simulator screenshot and an IPA checksum cannot establish any of these results.
