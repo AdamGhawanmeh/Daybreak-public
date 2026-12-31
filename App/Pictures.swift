@@ -228,7 +228,12 @@ struct Landscape: View, Animatable {
                 }
             }
             func disc(_ x: Double,_ y: Double,_ r: Double) -> Path { Path(ellipseIn:CGRect(x:x-r,y:y-r,width:2*r,height:2*r)) }
-            if light < 0.3 { context.fill(disc(w*0.76,h*(0.3+light*1.2)-h*lift,17),with:.color(Color(red:1,green:0.95,blue:0.82).opacity(1-light/0.3))) }
+            if light < 0.3 {
+                // The moon stays bright and sinks behind the hills; it only fades at the very end.
+                let spot = CGPoint(x:w*0.76,y:h*(0.3+light*1.9)-h*lift), pale = Color(red:1,green:0.95,blue:0.82), left = min(1,(0.3-light)*12)
+                context.fill(disc(spot.x,spot.y,60),with:.radialGradient(Gradient(colors:[pale.opacity(0.28*left),pale.opacity(0)]),center:spot,startRadius:10,endRadius:60))
+                context.fill(disc(spot.x,spot.y,17),with:.color(pale.opacity(left)))
+            }
             if light > 0.15 {
                 let up = max(0,(light-0.2)/0.8), spot = CGPoint(x:w*0.72,y:h*(0.86-0.62*up)-h*lift), glow = Color(red:1,green:0.94,blue:0.72), shine = min(1,(light-0.15)*5)
                 context.fill(disc(spot.x,spot.y,140),with:.radialGradient(Gradient(colors:[glow.opacity(0.8*shine),glow.opacity(0)]),center:spot,startRadius:0,endRadius:140))
@@ -342,7 +347,7 @@ struct MissionDemo: View {
             ZStack {
                 ForEach(0..<9,id:\.self) { i in
                     let on = p < 0.34 ? lit.contains(i) : (lit.firstIndex(of:i).map { p > 0.46 && taps >= $0 } ?? false)
-                    RoundedRectangle(cornerRadius:13,style:.continuous).fill(on ? Color(red:1,green:0.76,blue:0.36) : .white.opacity(0.24)).frame(width:54,height:54).position(x:180+Double(i%3-1)*62,y:130+Double(i/3-1)*62)
+                    RoundedRectangle(cornerRadius:13,style:.continuous).fill(on ? Color(red:1,green:0.76,blue:0.36) : Color(red:0.52,green:0.53,blue:0.93)).frame(width:54,height:54).position(x:180+Double(i%3-1)*62,y:130+Double(i/3-1)*62)
                 }
                 check(p,at:0.88)
             }

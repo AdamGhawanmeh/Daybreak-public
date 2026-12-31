@@ -116,7 +116,7 @@ struct DemoScreen: View {
         switch AlarmStore.scene {
         case "tones": NavigationStack { SoundSettings(rule:$rule) }
         case "step": NavigationStack { StepEditor(step:MissionPicker.fresh(.memory),action:"Add mission") { _ in } }
-        case "walls": ScrollView { WallPicker(chosen:"ocean") { _ in }.padding(.vertical,20); LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:2)) { ForEach(Mission.allCases,id:\.self) { MissionDemo(mission:$0) } }.padding() }.background(Color.night)
+        case "walls": ScrollView { WallPicker(chosen:"ocean") { _ in }.padding(.vertical,20); LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:2)) { ForEach(Mission.allCases.filter { $0 != .none },id:\.self) { MissionDemo(mission:$0) } }.padding() }.background(Color.night)
         case "habit": HabitEditor(old:nil)
         case "badges": BadgePage()
         case "backup": NavigationStack { BackupPage() }
