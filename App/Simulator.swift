@@ -84,8 +84,8 @@ extension AlarmStore {
     }
     /// UI tests only: a real, persisted and registered alarm a given number of seconds away.
     func seedFromEnvironment() async {
-        guard let text = ProcessInfo.processInfo.environment["DAYBREAK_SEED"], let delay = Double(text), data.alarms.isEmpty else { return }
-        let environment = ProcessInfo.processInfo.environment
+        guard let text = Hooks.environment["DAYBREAK_SEED"], let delay = Double(text), data.alarms.isEmpty else { return }
+        let environment = Hooks.environment
         if let ceiling = environment["DAYBREAK_CEILING"].flatMap(Int.init) { limitForTesting(ceiling) }
         var rule = Rule()
         rule.title = "Seeded alarm"; rule.snoozeLimit = 0; rule.gentleSeconds = 0; rule.steps = [Step(.math,count:2,level:1)]
@@ -132,9 +132,22 @@ extension AlarmStore {
     /// The preview asked for by `scripts/smoke.sh`. Always nil on a phone.
     static var scene: String? {
         #if targetEnvironment(simulator) || PHONE_TEST
-        ProcessInfo.processInfo.environment["DAYBREAK_DEMO"]
+        Hooks.environment["DAYBREAK_DEMO"]
         #else
         nil
         #endif
     }
+}
+/// What the tests ask for. `PHONE_TEST` is set only for the separate test app, which can also read it from a shared file:
+/// a phone does not hand variables to every signed app.
+enum Hooks {
+    static let environment: [String:String] = {
+        var values = ProcessInfo.processInfo.environment
+        #if PHONE_TEST
+        if let data = try? Data(contentsOf:URL.documentsDirectory.appending(path:"hooks.json")), let more = try? JSONDecoder().decode([String:String].self,from:data) {
+            values.merge(more) { own,_ in own }
+        }
+        #endif
+        return values
+    }()
 }

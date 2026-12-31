@@ -106,7 +106,7 @@ struct Dashboard: View {
         #if targetEnvironment(simulator) || PHONE_TEST
         .sheet(isPresented:$sample) { DemoScreen() }
         .task {
-            if let demo = ProcessInfo.processInfo.environment["DAYBREAK_DEMO"] {
+            if let demo = Hooks.environment["DAYBREAK_DEMO"] {
                 try? await Task.sleep(for:.milliseconds(450))
                 let first = store.demonstrate(demo)
                 if ["math","memory","symbol","typing","tapping","pairs","puzzle","colours"].contains(demo) {route = .preview(first)}

@@ -10,6 +10,8 @@ pack() {
   ditto "build/dd/Build/Products/Release-iphoneos/$1.app" "build/pack/Payload/$1.app"
   ditto -c -k --keepParent build/pack/Payload "build/phone/$2.ipa"
 }
+# Lets a computer fetch the screenshots of a test.
+plutil -replace UIFileSharingEnabled -bool YES build/dd/Build/Products/Release-iphoneos/DaybreakUITests-Runner.app/Info.plist
 pack Daybreak DaybreakTest
 pack DaybreakUITests-Runner DaybreakTestRunner
 /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' build/dd/Build/Products/Release-iphoneos/*.app/Info.plist || true

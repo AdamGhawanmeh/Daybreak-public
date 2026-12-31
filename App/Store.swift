@@ -155,7 +155,7 @@ final class Database {
             let store = try Database()
             #if targetEnvironment(simulator) || PHONE_TEST
             // UI tests share one simulator, and some end with an alarm that is still ringing.
-            if ProcessInfo.processInfo.environment["DAYBREAK_FRESH"] != nil {
+            if Hooks.environment["DAYBREAK_FRESH"] != nil {
                 try store.save(Ledger())
                 UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
             }

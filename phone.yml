@@ -8,6 +8,7 @@ targets:
       path: build/App-Info.plist
       properties:
         CFBundleDisplayName: Daybreak Test
+        UIFileSharingEnabled: true
         CFBundleURLTypes:REPLACE:
           - CFBundleURLSchemes: [daybreaktest]
     settings:

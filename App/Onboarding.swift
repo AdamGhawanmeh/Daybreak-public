@@ -20,7 +20,7 @@ import WakeCore
     private static let done = "onboardingDone", key = "onboardingDraft"
     /// Decided once per launch, before anything can ring.
     static let isDue: Bool = {
-        let defaults = UserDefaults.standard, environment = ProcessInfo.processInfo.environment, store = AlarmStore.shared
+        let defaults = UserDefaults.standard, environment = Hooks.environment, store = AlarmStore.shared
         // Without readable storage there may well be alarms.
         guard store.message == nil else { return false }
         guard store.data.alarms.isEmpty else { close(); return false }
