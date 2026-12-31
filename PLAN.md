@@ -52,12 +52,12 @@ Camera, motion, microphone, audio output and the Lock Screen cannot be checked b
 - [x] Morning routine with picture steps, timers and reminders until it is finished
 
 ## 0.11 Missions, streaks and backup (`v0.11`)
-- [~] Fast tapping, picture pairs, picture puzzle and colour trap
-- [~] Calmer mission screen: one slim row, a plain background, the time left as a line along the top, raised keys, typing straight into the sentence
-- [~] Fast tapping counts short taps. On an iPhone the scroll view kept them
-- [~] Missions as a row of picture slots in the editor; the date and a larger clock while ringing
-- [~] Streak of mornings finished within ten minutes, and twelve badges
-- [~] Everything saved to one file and loaded again
+- [x] Fast tapping, picture pairs, picture puzzle and colour trap
+- [x] Calmer mission screen: one slim row, a plain background, the time left as a line along the top, raised keys, typing straight into the sentence
+- [x] Fast tapping counts short taps. On an iPhone the scroll view kept them
+- [x] Missions as a row of picture slots in the editor; the date and a larger clock while ringing
+- [x] Streak of mornings finished within ten minutes, and twelve badges
+- [x] Everything saved to one file and loaded again
 
 ## Needs an iPhone
 - [ ] How the new sounds sound. They were chosen by measurement, not by ear
