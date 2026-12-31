@@ -403,7 +403,7 @@ final class Database {
                 try await reconcile(asking:new != nil)
                 if let new {
                     promptCheck(new)
-                    if new.mission != .none { offerReminders() }
+                    if new.mission != .none || new.rule.routine != nil || (new.rule.earlyMinutes ?? 0) > 0 { offerReminders() }
                 }
             } catch { message = "\(error.localizedDescription) Check scheduled alerts and retry." }
         }
