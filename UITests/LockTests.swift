@@ -285,7 +285,7 @@ final class LockTests: XCTestCase {
         tile.tap()
         XCTAssertTrue(app.buttons["Preview"].waitForExistence(timeout:5))
         app.buttons["Preview"].tap()
-        let word = app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH 'The word '")).firstMatch
+        let word = app.descendants(matching:.any).matching(NSPredicate(format:"label CONTAINS 'printed in'")).firstMatch
         XCTAssertTrue(word.waitForExistence(timeout:5))
         capture("colours")
         let ink = String(word.label.split(separator:" ").last ?? "")
