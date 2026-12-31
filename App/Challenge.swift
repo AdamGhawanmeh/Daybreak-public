@@ -19,8 +19,9 @@ struct Challenge: View {
     private var step: String { "\(a.stage)-\(a.progress)" }
     var body: some View {
         ZStack {
-            Color.night.ignoresSafeArea()
-            AlarmBackground(id:a.rule.id,scene:a.rule.scene,dim:phase == .mission || phase == .early,light:preview ? 0.8 : a.daylight(at:now))
+            // A mission gets a plain background. The picture stays behind the clock.
+            if phase == .mission || phase == .early { Color.calm.ignoresSafeArea().transition(.opacity) }
+            else { AlarmBackground(id:a.rule.id,scene:a.rule.scene,dim:false,light:preview ? 0.8 : a.daylight(at:now)).transition(.opacity) }
             switch phase {
             case .checking,.scheduled: check.transition(.opacity)
             case .ringing: ringing.transition(still ? .opacity : .asymmetric(insertion:.opacity,removal:.move(edge:.leading).combined(with:.opacity)))
@@ -88,61 +89,59 @@ struct Challenge: View {
             }
         }.shadow(color:.black.opacity(0.35),radius:7,y:1).padding(.horizontal,24).padding(.bottom,16)
     }
+    private var working: Bool { !preview && phase != .early }
     private var mission: some View {
-        VStack(spacing:14) {
-            HStack(alignment:.center) {
-                VStack(alignment:.leading,spacing:0) {
-                    ClockText(date:now,size:30)
-                    Text(a.rule.label).font(.footnote.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
-                if preview { Button("Close") { dismiss() }.buttonStyle(Pill()) }
-                else if phase == .early { Button("Later") { store.disengage(a) }.buttonStyle(Pill()) }
-                else if a.step.map(EmergencyExit.isOffered) == true {
-                    Button("Emergency Escape") { escape = true }.buttonStyle(Pill())
-                }
-            }
-            if !preview && phase != .early { idle }
-            if !preview && (a.departures ?? 0) > 0 { unfinished }
-            VStack(spacing:8) {
-                HStack {
-                    Label(a.mission.name,systemImage:a.mission.symbol).foregroundStyle(a.mission.color).id(a.stage).transition(.opacity)
-                    if a.rule.missions.count > 1 {
-                        Text("Mission \(a.stage+1) of \(a.rule.missions.count)").font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if (a.step?.rounds ?? 1) > 1 { Text("\(a.progress+1) / \(a.step?.rounds ?? 1)").monospacedDigit().contentTransition(.numericText()).accessibilityIdentifier("round") }
-                }.font(.headline)
-                ProgressView(value:Double(a.progress),total:Double(max(1,(a.step?.rounds ?? 1)))).tint(a.mission.color)
-            }
+        VStack(spacing:0) {
+            header
+            warning.frame(height:24).padding(.top,4)
             GeometryReader { area in
                 ScrollView {
                     MissionStage(a:a,pass:passed).id(step).frame(maxWidth:.infinity,minHeight:area.size.height)
                         .transition(still ? .opacity : .asymmetric(insertion:.move(edge:.trailing).combined(with:.opacity),removal:.move(edge:.leading).combined(with:.opacity)))
                 }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
             }
-            snooze
+            snooze.padding(.top,10)
         }
         .animation(.snappy(duration:0.32),value:step)
         .contentShape(Rectangle()).simultaneousGesture(TapGesture().onEnded { Watcher.shared.touch() })
-        .padding(.horizontal,20).padding(.top,preview ? 20 : 8).padding(.bottom,10)
+        .padding(.horizontal,20).padding(.top,14).padding(.bottom,10)
+        .overlay(alignment:.top) { if working { idle } }
     }
-    /// Runs out while nothing happens. At the end the alarm rings again.
+    /// One row: the way out, the round, the clock.
+    private var header: some View {
+        HStack(spacing:8) {
+            Group {
+                if preview { Button("Close") { dismiss() }.buttonStyle(Pill()) }
+                else if phase == .early { Button("Later") { store.disengage(a) }.buttonStyle(Pill()) }
+                else if a.step.map(EmergencyExit.isOffered) == true { Button("Emergency Escape") { escape = true }.buttonStyle(Pill()) }
+            }.lineLimit(1).fixedSize().frame(maxWidth:.infinity,alignment:.leading)
+            VStack(spacing:5) {
+                if (a.step?.rounds ?? 1) > 1 {
+                    Text("\(a.progress+1) / \(a.step?.rounds ?? 1)").font(.headline).monospacedDigit().contentTransition(.numericText()).accessibilityIdentifier("round")
+                }
+                if a.rule.missions.count > 1 {
+                    HStack(spacing:4) { ForEach(0..<a.rule.missions.count,id:\.self) { n in Capsule().fill(n < a.stage ? Color.mint : n == a.stage ? .white : .white.opacity(0.2)).frame(width:14,height:4) } }
+                        .accessibilityElement().accessibilityLabel("Mission \(a.stage+1) of \(a.rule.missions.count)")
+                }
+            }.fixedSize()
+            ClockText(date:now,size:17).foregroundStyle(.secondary).fixedSize().frame(maxWidth:.infinity,alignment:.trailing)
+        }.frame(height:36)
+    }
+    /// Keeps its height, so nothing jumps when it appears.
+    @ViewBuilder private var warning: some View {
+        let left = Watcher.shared.left(at:now)
+        if working, left <= 10 {
+            Text("Rings again in \(left) s").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(left <= 5 ? Color.dawn : .secondary)
+        } else if working, (a.departures ?? 0) > 0 {
+            Label("Still ringing. Finish the mission to stop.",systemImage:"lock.fill").font(.footnote.weight(.medium)).foregroundStyle(Color.dawn).lineLimit(1).minimumScaleFactor(0.7).accessibilityIdentifier("unfinished")
+        } else { Color.clear }
+    }
+    /// A line along the top that runs out while nothing happens. At the end the alarm rings again.
     private var idle: some View {
         let left = Watcher.shared.left(at:now), limit = Watcher.shared.limit
-        return VStack(spacing:5) {
-            GeometryReader { bar in
-                Capsule().fill(.white.opacity(0.1))
-                Capsule().fill(left <= 5 ? Color.dawn : .white.opacity(0.55)).frame(width:bar.size.width*Double(left)/Double(max(1,limit)))
-            }.frame(height:4).animation(.linear(duration:1),value:left)
-            Text(left <= 10 ? "Rings again in \(left) s" : " ").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(left <= 5 ? Color.dawn : .secondary)
-        }.accessibilityElement(children:.combine)
-    }
-    private var unfinished: some View {
-        Label("Still ringing. Finish the mission to stop.",systemImage:"lock.fill")
-            .font(.footnote.weight(.medium)).foregroundStyle(.white).frame(maxWidth:.infinity,alignment:.leading)
-            .padding(.horizontal,14).padding(.vertical,10).background(Color.dawn.opacity(0.24),in:RoundedRectangle(cornerRadius:12))
-            .accessibilityIdentifier("unfinished")
+        return GeometryReader { bar in
+            Rectangle().fill(left <= 5 ? Color.dawn : .white.opacity(0.7)).frame(width:bar.size.width*Double(left)/Double(max(1,limit)))
+        }.frame(height:3).animation(.linear(duration:1),value:left).accessibilityHidden(true)
     }
     @ViewBuilder private var snooze: some View {
         if !preview, phase != .early, a.snoozed(now:now) != nil {
@@ -216,19 +215,23 @@ struct Typist: View {
                 let right = i < wanted.count && typed[i] == wanted[i]
                 piece.foregroundColor = right ? .mint : .dawn
                 if !right { piece.underlineStyle = .single }
-            } else { piece.foregroundColor = .white.opacity(0.55) }
+            } else {
+                piece.foregroundColor = .white.opacity(0.4)
+                if i == typed.count { piece.backgroundColor = .white.opacity(0.22) } // The next letter.
+            }
             result += piece
         }
         return result
     }
     var body: some View {
-        VStack(spacing:18) {
+        VStack(spacing:22) {
             Spacer(minLength:0)
-            Text(guide).font(.title2.bold()).multilineTextAlignment(.center).accessibilityLabel(phrase)
-            TextField("Type the sentence",text:$input,axis:.vertical).focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).keyboardType(.asciiCapable)
-                .font(.title3).padding(14).background(Color.panel,in:RoundedRectangle(cornerRadius:14,style:.continuous))
-                .overlay { RoundedRectangle(cornerRadius:14,style:.continuous).strokeBorder(solved ? Color.mint : .white.opacity(0.12),lineWidth:solved ? 2 : 1) }
-                .accessibilityIdentifier("sentence")
+            // The letters go straight into the sentence. The field below it only listens to the keyboard.
+            Text(guide).font(.system(size:34,weight:.bold,design:.rounded)).multilineTextAlignment(.leading).minimumScaleFactor(0.6).frame(maxWidth:.infinity,alignment:.leading).accessibilityLabel(phrase)
+                .contentShape(Rectangle()).onTapGesture { focused = true }
+                .background { TextField("Type the sentence",text:$input).focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).keyboardType(.asciiCapable)
+                    .foregroundStyle(.clear).tint(.clear).allowsHitTesting(false).accessibilityIdentifier("sentence").opacity(0.02) }
+            Text(solved ? "Great!" : "\(min(input.count,phrase.count)) / \(phrase.count)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(solved ? Color.mint : .secondary).contentTransition(.numericText())
             Spacer(minLength:0)
         }
         .disabled(solved).sensoryFeedback(.success,trigger:solved)

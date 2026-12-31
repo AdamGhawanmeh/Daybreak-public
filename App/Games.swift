@@ -259,13 +259,13 @@ struct ColourQuiz: View {
             HStack(spacing:16) {
                 Image(systemName:trap.ink.shape).font(.system(size:44))
                 Text(trap.word.rawValue.uppercased()).font(.system(size:60,weight:.black,design:.rounded)).lineLimit(1).minimumScaleFactor(0.5)
-            }.foregroundStyle(trap.ink.color).frame(maxWidth:.infinity,minHeight:130).background(Color(white:0.1),in:RoundedRectangle(cornerRadius:22,style:.continuous))
-                .overlay { RoundedRectangle(cornerRadius:22,style:.continuous).strokeBorder(picked == nil ? .white.opacity(0.18) : right ? .mint : Color.dawn,lineWidth:3) }
+            }.foregroundStyle(trap.ink.color).frame(maxWidth:.infinity,minHeight:130).background(.black,in:RoundedRectangle(cornerRadius:22,style:.continuous))
+                .overlay { RoundedRectangle(cornerRadius:22,style:.continuous).strokeBorder(picked == nil ? .white.opacity(0.12) : right ? .mint : Color.dawn,lineWidth:3) }
                 .accessibilityElement().accessibilityLabel("The word \(trap.word.rawValue), printed in \(trap.ink.rawValue)")
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:trap.choices.count > 4 ? 3 : 2),spacing:12) {
                 ForEach(trap.choices,id:\.self) { tint in
                     Button { choose(tint) } label: {
-                        Image(systemName:tint.shape).font(.system(size:46)).foregroundStyle(tint.color).frame(maxWidth:.infinity,minHeight:96).background(Color.panel,in:RoundedRectangle(cornerRadius:20,style:.continuous))
+                        Image(systemName:tint.shape).font(.system(size:46)).foregroundStyle(tint.color).padding(.bottom,4).frame(maxWidth:.infinity,minHeight:96).background { Raised(fill:.key,corner:20) }
                             .overlay { RoundedRectangle(cornerRadius:20,style:.continuous).strokeBorder(picked != nil && tint == trap.answer ? .mint : picked == tint ? Color.dawn : .clear,lineWidth:3) }
                     }.buttonStyle(.plain).accessibilityLabel(tint.rawValue)
                 }

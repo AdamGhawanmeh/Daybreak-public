@@ -6,6 +6,9 @@ extension Color {
     /// The ground of every screen, and the cards on it.
     static let night = Color(light:0xF5F1F4,dark:0x18181B)
     static let panel = Color(light:0xFFFFFF,dark:0x27272A)
+    /// Behind a mission: plain and dark, so only the task is bright.
+    static let calm = Color(light:0x0E0E13,dark:0x0E0E13)
+    static let key = Color(light:0x3B3B45,dark:0x3B3B45)
     static let dusk = Color(light:0x3A2E5C,dark:0x2A2344)
     static let sky = Color(light:0x1070AD,dark:0x5EC7FF)
     /// Accents that also carry text, so they are darker on a light ground.

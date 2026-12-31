@@ -1,14 +1,22 @@
 import SwiftUI
 import WakeCore
 
+/// A key with a lower edge. Pressed, it sinks onto it.
+struct Raised: View {
+    let fill: Color
+    var corner: CGFloat = 14
+    var down = false
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius:corner,style:.continuous)
+        ZStack { shape.fill(fill.mix(with:.black,by:0.38)); shape.fill(fill).padding(.bottom,down ? 1 : 4).offset(y:down ? 1 : 0) }
+    }
+}
 struct KeyStyle: ButtonStyle {
     let fill: Color
     func makeBody(configuration:Configuration) -> some View {
-        configuration.label.font(.system(size:26,weight:.semibold,design:.rounded)).frame(maxWidth:.infinity,minHeight:55)
-            .foregroundStyle(.white).background(fill,in:RoundedRectangle(cornerRadius:14,style:.continuous))
-            .overlay { RoundedRectangle(cornerRadius:14,style:.continuous).fill(.white.opacity(configuration.isPressed ? 0.16 : 0)) }
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .animation(.snappy(duration:0.12),value:configuration.isPressed)
+        configuration.label.font(.system(size:26,weight:.semibold,design:.rounded)).padding(.bottom,4).frame(maxWidth:.infinity,minHeight:58)
+            .foregroundStyle(.white).offset(y:configuration.isPressed ? 3 : 0).background { Raised(fill:fill,down:configuration.isPressed) }
+            .contentShape(Rectangle()).animation(.snappy(duration:0.1),value:configuration.isPressed)
     }
 }
 
@@ -60,7 +68,7 @@ struct Arithmetic: View {
     private var choices: some View {
         VStack(spacing:10) {
             ForEach(problem.choices,id:\.self) { value in
-                Button(String(value)) { digits = String(value); submit() }.buttonStyle(KeyStyle(fill:.panel))
+                Button(String(value)) { digits = String(value); submit() }.buttonStyle(KeyStyle(fill:.key))
             }
         }
     }
@@ -71,7 +79,7 @@ struct Arithmetic: View {
                     if key == "✓" { Image(systemName:"checkmark") }
                     else if key == "⌫" { Image(systemName:"delete.left.fill") }
                     else { Text(key) }
-                }.buttonStyle(KeyStyle(fill:key == "✓" ? .dawn : .panel))
+                }.buttonStyle(KeyStyle(fill:key == "✓" ? .dawn : .key))
                 .accessibilityLabel(key == "✓" ? "Check" : key == "⌫" ? "Delete digit" : key)
             }
         }
@@ -120,9 +128,9 @@ struct SymbolQuiz: View {
             Spacer(minLength:0)
             HStack(spacing:10) {
                 ForEach(problem.offered,id:\.self) { op in
-                    Button(op.rawValue) { choose(op) }.buttonStyle(KeyStyle(fill:.panel)).accessibilityLabel(name(op))
+                    Button(op.rawValue) { choose(op) }.buttonStyle(KeyStyle(fill:.key)).accessibilityLabel(name(op))
                 }
-                Button { Watcher.shared.touch(); if !chosen.isEmpty { chosen.removeLast() } } label: { Image(systemName:"delete.left.fill") }.buttonStyle(KeyStyle(fill:.panel)).accessibilityLabel("Delete symbol")
+                Button { Watcher.shared.touch(); if !chosen.isEmpty { chosen.removeLast() } } label: { Image(systemName:"delete.left.fill") }.buttonStyle(KeyStyle(fill:.key)).accessibilityLabel("Delete symbol")
             }.disabled(chosen.count == problem.blanks)
         }
         .animation(.snappy(duration:0.18),value:chosen).animation(.snappy(duration:0.2),value:solved)
@@ -166,14 +174,17 @@ struct GridMemory: View {
     }
     var body: some View {
         VStack(spacing:20) {
-            Text(title).font(.title2.bold()).contentTransition(.numericText()).foregroundStyle(ended == .failed ? Color.dawn : .white)
+            HStack(spacing:12) {
+                Raised(fill:ended == .solved ? .mint : .sky,corner:8).frame(width:32,height:32).accessibilityHidden(true)
+                Text(title).font(.title2.bold()).contentTransition(.numericText()).foregroundStyle(ended == .failed ? Color.dawn : .white)
+            }
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:board.width),spacing:8) {
                 ForEach(0..<(board.width*board.width),id:\.self) { n in
                     Button { tap(n) } label:{
-                        RoundedRectangle(cornerRadius:board.width > 5 ? 9 : 14,style:.continuous).fill(color(n)).aspectRatio(1,contentMode:.fit)
+                        Raised(fill:color(n),corner:board.width > 5 ? 8 : 12).aspectRatio(1,contentMode:.fit)
                     }.buttonStyle(.plain).accessibilityLabel("Square \(n+1)").accessibilityValue(showing && board.targets.contains(n) ? "Lit" : board.found.contains(n) ? "Found" : "")
                 }
-            }.disabled(showing || ended != nil)
+            }.frame(maxWidth:350).disabled(showing || ended != nil)
         }
         .animation(still ? nil : .snappy(duration:0.2),value:board).animation(still ? nil : .smooth(duration:0.25),value:showing)
         .sensoryFeedback(.impact(weight:.light),trigger:board.found).sensoryFeedback(.error,trigger:board.missed) { _,now in !now.isEmpty }
@@ -185,7 +196,7 @@ struct GridMemory: View {
     private func color(_ n: Int) -> Color {
         if board.missed.contains(n) { return .dawn }
         if board.found.contains(n) { return ended == .solved ? .mint : .sky }
-        return board.targets.contains(n) && (showing || ended == .failed) ? (showing ? .sky : .sky.opacity(0.45)) : .panel
+        return board.targets.contains(n) && (showing || ended == .failed) ? (showing ? .sky : .sky.mix(with:.key,by:0.5)) : .key
     }
     private func tap(_ n: Int) {
         Watcher.shared.touch()
