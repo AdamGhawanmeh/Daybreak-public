@@ -8,7 +8,7 @@ python3 scripts/tones.py && xcodegen generate || exit 1
 xcrun simctl uninstall "$id" com.adamghawanmeh.daybreak 2>/dev/null
 rm -rf build/lock.xcresult build/lock
 # The app writes a line a second (App/Pulse.swift). If its main thread stops answering, this shows what it and the machine were doing.
-mkdir -p build/samples
+mkdir -p build/samples && touch build/samples/started
 pulse() { ls -t "$HOME/Library/Developer/CoreSimulator/Devices/$id/data/Containers/Data/Application/"*/Library/Caches/pulse.txt 2>/dev/null | head -1; }
 ( while sleep 3; do
     file=$(pulse); [ -n "$file" ] || continue
@@ -32,5 +32,7 @@ status=$?
 kill "$watcher" 2>/dev/null
 xcrun xcresulttool export attachments --path build/lock.xcresult --output-path build/lock
 file=$(pulse); [ -n "$file" ] && cp "$file" build/samples/pulse.txt && echo "Longest wait for the main thread: $(sed -E 's/.*lag=([0-9]+).*/\1/' "$file" | sort -n | tail -1) s"
+# Shows which program gave up when the simulator itself goes down.
+find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' -newer build/samples/started -exec cp {} build/samples/ \; 2>/dev/null
 mv build/samples build/lock/samples
 exit $status

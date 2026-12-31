@@ -52,9 +52,9 @@ final class LockTests: XCTestCase {
         XCTAssertEqual(count("registered"),expected,reason)
         XCTAssertEqual(count("strays"),0,"no alert without an alarm")
     }
-    private func deleteAlarm() {
+    private func deleteAlarm(_ name: String = "Seeded alarm") {
         app.tabBars.buttons["Alarm"].tap()
-        app.buttons["Options for Seeded alarm"].tap()
+        app.buttons["Options for \(name)"].tap()
         Thread.sleep(forTimeInterval:2.5) // The clock keeps ticking under an open menu.
         app.buttons["Delete"].tap()
         let confirm = app.alerts.buttons["Delete"]
@@ -148,6 +148,31 @@ final class LockTests: XCTestCase {
             startMission("round \(round) still answers")
             app.terminate()
         }
+    }
+
+    /// An open preview gives way to the real alarm, and the alarm is finished as usual.
+    func testRingsDuringAPreview() {
+        app.launchEnvironment["DAYBREAK_SEED"] = "60"
+        app.launch()
+        allowPrompts(6)
+        let options = app.buttons["Options for Seeded alarm"], preview = app.buttons["Preview"], close = app.buttons["Close"]
+        XCTAssertTrue(options.waitForExistence(timeout:8))
+        options.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout:5))
+        preview.tap()
+        // A tap while the menu is still opening does nothing.
+        if !close.waitForExistence(timeout:4), preview.exists { preview.tap() }
+        XCTAssertTrue(close.waitForExistence(timeout:5),"the preview is open")
+        XCTAssertTrue(app.buttons["Start mission"].waitForExistence(timeout:75),"the real alarm takes over")
+        XCTAssertFalse(close.exists,"the preview is gone")
+        Thread.sleep(forTimeInterval:8) // The system alert arrives and is silenced meanwhile.
+        capture("rings-over-preview")
+        startMission()
+        solve()
+        XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout:8))
+        solve()
+        XCTAssertTrue(app.staticTexts["How do you feel?"].waitForExistence(timeout:8))
+        expectSignals(0,"a finished alarm leaves nothing behind")
     }
 
     /// Yesterday was never finished. Today must ring anyway, without the app, and replace it.
@@ -394,6 +419,8 @@ final class LockTests: XCTestCase {
         allowPrompts(8)
         XCTAssertTrue(app.buttons["Options for Alarm"].waitForExistence(timeout:8))
         XCTAssertFalse(app.staticTexts["Every day"].exists)
+        deleteAlarm("Alarm") // It is due within a minute and would ring in the next test.
+        expectSignals(0,"nothing is left to ring")
     }
 
     func testNightDetail() {
