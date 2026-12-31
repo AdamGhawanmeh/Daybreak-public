@@ -46,10 +46,10 @@ Camera, motion, microphone, audio output and the Lock Screen cannot be checked b
 - [x] Public-domain recordings for 13 sleep loops and 12 alarm sounds, listed in `SOUNDS.md`; loops without a seam
 
 ## 0.10 Waking up (`v0.10`)
-- [~] Sunrise while an alarm rings, with the screen getting brighter
-- [~] Smart wake-up: a soft start in a light moment up to 30 minutes early. The registered alarm is never moved
-- [~] Alarms for a single day; vacation for repeating alarms and habits
-- [~] Morning routine with picture steps, timers and reminders until it is finished
+- [x] Sunrise while an alarm rings, with the screen getting brighter
+- [x] Smart wake-up: a soft start in a light moment up to 30 minutes early. The registered alarm is never moved
+- [x] Alarms for a single day; vacation for repeating alarms and habits
+- [x] Morning routine with picture steps, timers and reminders until it is finished
 
 ## 0.11 Missions, streaks and backup (`v0.11`)
 - [~] Fast tapping, picture pairs, picture puzzle and colour trap
