@@ -62,9 +62,14 @@ final class OnboardingTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Welcome to Daybreak"].exists,"never shown when an alarm exists")
 
         app.buttons["Options for Morning alarm"].tap()
-        app.buttons["Delete"].tap()
         let confirm = app.alerts.buttons["Delete"]
-        XCTAssertTrue(confirm.waitForExistence(timeout:5))
+        // A tap while the menu is still opening does nothing.
+        for _ in 0..<3 where !confirm.exists {
+            let item = app.buttons["Delete"].firstMatch
+            if item.waitForExistence(timeout:3), !confirm.exists { item.tap() }
+            _ = confirm.waitForExistence(timeout:3)
+        }
+        XCTAssertTrue(confirm.exists)
         confirm.tap()
         XCTAssertTrue(app.staticTexts["Set your first alarm"].waitForExistence(timeout:5),"deleting the alarm does not bring the introduction back")
     }
