@@ -1,32 +1,18 @@
 import SwiftUI
 import AVFoundation
 
-/// A loop made by scripts/tones.py. The id is its file name.
+/// A recorded loop, or noise made by scripts/tones.py. The id is its file name and that of its drawing.
 struct SleepSound: Identifiable, Hashable {
-    let id: String, name: String, icon: String
-    struct Group: Identifiable { let id: String; let color: Color; let sounds: [SleepSound] }
+    let id: String, name: String
+    var picture: String { "sound-"+id }
+    struct Group: Identifiable { let id: String; let sounds: [SleepSound] }
     static let groups = [
-        Group(id:"Water",color:.blue,sounds:[
-            SleepSound(id:"Surf",name:"Surf",icon:"water.waves"),
-            SleepSound(id:"Rain",name:"Rain",icon:"cloud.rain.fill"),
-            SleepSound(id:"Roof",name:"Rain on a roof",icon:"house.fill"),
-            SleepSound(id:"Stream",name:"Stream",icon:"drop.fill")]),
-        Group(id:"Night",color:.teal,sounds:[
-            SleepSound(id:"Breeze",name:"Breeze",icon:"wind"),
-            SleepSound(id:"Fire",name:"Campfire",icon:"flame.fill"),
-            SleepSound(id:"Crickets",name:"Crickets",icon:"leaf.fill")]),
-        Group(id:"Machines",color:.gray,sounds:[
-            SleepSound(id:"Fan",name:"Fan",icon:"fanblades.fill"),
-            SleepSound(id:"Cabin",name:"Cabin",icon:"airplane")]),
-        Group(id:"Noise",color:.indigo,sounds:[
-            SleepSound(id:"Noise",name:"White noise",icon:"waveform"),
-            SleepSound(id:"Pink",name:"Pink noise",icon:"waveform.path"),
-            SleepSound(id:"Brown",name:"Brown noise",icon:"waveform.path.ecg")]),
-        Group(id:"Slow",color:.purple,sounds:[
-            SleepSound(id:"Heartbeat",name:"Heartbeat",icon:"heart.fill"),
-            SleepSound(id:"Drone",name:"Soft drone",icon:"circle.hexagongrid.fill")])
+        Group(id:"Water",sounds:[SleepSound(id:"Surf",name:"Waves"),SleepSound(id:"Rain",name:"Rain"),SleepSound(id:"Roof",name:"Rain on a roof"),SleepSound(id:"Thunder",name:"Thunder"),SleepSound(id:"Stream",name:"Stream")]),
+        Group(id:"Night",sounds:[SleepSound(id:"Breeze",name:"Breeze"),SleepSound(id:"Crickets",name:"Crickets"),SleepSound(id:"Fire",name:"Campfire"),SleepSound(id:"Purr",name:"Purring cat")]),
+        Group(id:"Calm",sounds:[SleepSound(id:"Piano",name:"Piano"),SleepSound(id:"Bowl",name:"Singing bowl"),SleepSound(id:"Heartbeat",name:"Heartbeat"),SleepSound(id:"Drone",name:"Soft drone")]),
+        Group(id:"Steady",sounds:[SleepSound(id:"Fan",name:"Fan"),SleepSound(id:"Cabin",name:"Plane cabin"),SleepSound(id:"Noise",name:"White noise"),SleepSound(id:"Pink",name:"Pink noise"),SleepSound(id:"Brown",name:"Brown noise")])
     ]
-    static func named(_ id: String) -> SleepSound { groups.flatMap(\.sounds).first { $0.id == id } ?? groups[3].sounds[0] }
+    static func named(_ id: String) -> SleepSound { groups.flatMap(\.sounds).first { $0.id == id } ?? SleepSound(id:"Noise",name:"White noise") }
 }
 
 /// What was chosen last. Also read by the widgets, Siri and the Live Activity.
@@ -43,6 +29,42 @@ enum SleepChoice {
         defaults.set(id,forKey:sound)
         let past = (defaults.stringArray(forKey:recent) ?? []).filter { $0 != id }
         defaults.set(Array(([id] + past).prefix(4)),forKey:recent)
+    }
+}
+
+/// Recordings ship compressed, and compressed audio leaves a gap where it starts again. So each is unpacked before it first
+/// plays. The file repeats itself after `length` seconds, which makes every stretch that long a seamless loop, wherever it is cut.
+enum LoopFile {
+    private static let margin = 0.25, folder = URL.cachesDirectory.appending(path:"Loops-1")
+    private static func length(_ id: String) -> Double { id == "Piano" ? 300 : 90 }
+    static func exists(_ id: String) -> Bool { ["m4a","wav"].contains { Bundle.main.url(forResource:id,withExtension:$0) != nil } }
+    static func url(_ id: String) throws -> URL {
+        guard let packed = Bundle.main.url(forResource:id,withExtension:"m4a") else {
+            guard let plain = Bundle.main.url(forResource:id,withExtension:"wav") else { throw SoundPlayer.Failure() }
+            return plain
+        }
+        let target = folder.appending(path:id + ".wav"), draft = folder.appending(path:id + ".part.wav")
+        if FileManager.default.fileExists(atPath:target.path) { return target }
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        try? FileManager.default.removeItem(at:draft)
+        try unpack(packed,to:draft,seconds:length(id))
+        try FileManager.default.moveItem(at:draft,to:target)
+        return target
+    }
+    /// The output is closed when this returns, which completes its header.
+    private static func unpack(_ source: URL,to target: URL,seconds: Double) throws {
+        let input = try AVAudioFile(forReading:source), format = input.processingFormat
+        let settings: [String:Any] = [AVFormatIDKey:kAudioFormatLinearPCM,AVSampleRateKey:format.sampleRate,AVNumberOfChannelsKey:format.channelCount,AVLinearPCMBitDepthKey:16,AVLinearPCMIsFloatKey:false]
+        let output = try AVAudioFile(forWriting:target,settings:settings,commonFormat:format.commonFormat,interleaved:format.isInterleaved)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:32768) else { throw SoundPlayer.Failure() }
+        var left = AVAudioFrameCount((seconds*format.sampleRate).rounded())
+        input.framePosition = AVAudioFramePosition(margin*format.sampleRate)
+        while left > 0 {
+            try input.read(into:buffer,frameCount:min(left,32768))
+            guard buffer.frameLength > 0 else { throw SoundPlayer.Failure() }
+            try output.write(from:buffer)
+            left -= min(left,buffer.frameLength)
+        }
     }
 }
 
@@ -74,14 +96,16 @@ struct SleepSoundsCard: View {
     @AppStorage(SleepChoice.volume) private var volume = 0.7
     @AppStorage(SleepChoice.timer) private var timer = 30
     @AppStorage(SleepChoice.together) private var together = false
-    @State private var browsing = false
+    @State private var browsing = AlarmStore.scene == "sounds"
     var body: some View {
         let sound = SleepSound.named(tracker.playing ?? chosen)
         VStack(alignment:.leading,spacing:14) {
             HStack(spacing:12) {
                 Button { tracker.toggle(sound:sound.id) } label: {
-                    Image(systemName:tracker.playing == nil ? "play.fill" : "stop.fill").font(.title3).frame(width:46,height:46)
-                        .background(.white.opacity(0.1),in:Circle()).contentTransition(.symbolEffect(.replace))
+                    Drawing(sound.picture,74).overlay {
+                        Image(systemName:tracker.playing == nil ? "play.fill" : "stop.fill").font(.headline).foregroundStyle(.white).frame(width:36,height:36)
+                            .background(.black.opacity(0.5),in:Circle()).contentTransition(.symbolEffect(.replace))
+                    }
                 }.buttonStyle(.plain).accessibilityLabel(tracker.playing == nil ? "Play \(sound.name)" : "Stop \(sound.name)")
                 VStack(alignment:.leading,spacing:2) {
                     Text(sound.name).font(.headline)
@@ -135,14 +159,13 @@ struct SoundLibrary: View {
         LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:3),spacing:8) { ForEach(sounds) { tile($0) } }
     }
     private func tile(_ sound: SleepSound) -> some View {
-        let color = SleepSound.groups.first { $0.sounds.contains(sound) }?.color ?? .indigo, plays = tracker.playing == sound.id
+        let plays = tracker.playing == sound.id
         return Button { tracker.toggle(sound:sound.id) } label: {
-            VStack(spacing:10) {
-                Image(systemName:plays ? "stop.circle.fill" : sound.icon).font(.title2).frame(height:28).contentTransition(.symbolEffect(.replace))
-                Text(sound.name).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
-            }.padding(.horizontal,6).frame(maxWidth:.infinity,minHeight:88)
-            .background(LinearGradient(colors:[color.opacity(0.8),color.opacity(0.24)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:16))
-            .foregroundStyle(.white)
+            VStack(spacing:4) {
+                Drawing(sound.picture).frame(maxWidth:.infinity).overlay { if plays { Image(systemName:"stop.fill").font(.headline).foregroundStyle(.white).frame(width:42,height:42).background(.black.opacity(0.55),in:Circle()) } }
+                Text(sound.name).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Color.primary)
+            }.padding(8).background(Color.panel,in:RoundedRectangle(cornerRadius:18,style:.continuous))
+            .overlay(RoundedRectangle(cornerRadius:18,style:.continuous).strokeBorder(plays ? Color.dawn : .clear,lineWidth:3)).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(plays ? "Stop \(sound.name)" : "Play \(sound.name)")
     }
 }

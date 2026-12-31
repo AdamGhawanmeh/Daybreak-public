@@ -112,4 +112,11 @@ extension CoreTests {
         XCTAssertEqual(try JSONDecoder().decode(Rule.self,from:JSONEncoder().encode(rule)),rule)
         XCTAssertEqual(try JSONDecoder().decode(Rule.self,from:Data("{}".utf8)).missions,[.math])
     }
+    func testSceneIsOptional() throws {
+        // Alarms saved by 0.8 have no scene.
+        let old = try JSONDecoder().decode(Rule.self, from: Data(#"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","title":"Work","hour":6,"minute":45,"weekdays":[2,3],"steps":[]}"#.utf8))
+        XCTAssertNil(old.scene); XCTAssertEqual(old.hour, 6)
+        var rule = old; rule.scene = "lake"
+        XCTAssertEqual(try JSONDecoder().decode(Rule.self, from: JSONEncoder().encode(rule)), rule)
+    }
 }

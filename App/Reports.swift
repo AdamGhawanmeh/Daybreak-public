@@ -6,10 +6,10 @@ import WakeCore
 
 extension Color {
     // Validated together on the card surface for contrast and color vision deficiency.
-    static let quiet = Color(red:57.0/255,green:135.0/255,blue:229.0/255)
-    static let drowsy = Color(red:27.0/255,green:175.0/255,blue:154.0/255)
-    static let restless = Color(red:217.0/255,green:89.0/255,blue:38.0/255)
-    static let unknown = Color(white:0.46)
+    static let quiet = Color(light:0x2463C9,dark:0x3987E5)
+    static let drowsy = Color(light:0x179B82,dark:0x1BAF9A)
+    static let restless = Color(light:0xCF4F1C,dark:0xD95926)
+    static let unknown = Color(light:0x8A858D,dark:0x757575)
 }
 extension Session {
     var summary: SleepSummary? {
@@ -136,7 +136,7 @@ struct ClipRow: View {
         let plays = player.playing == clip.file
         HStack(spacing:12) {
             Button { player.toggle(clip.file) } label: {
-                Image(systemName:plays ? "stop.fill" : "play.fill").frame(width:38,height:38).background(.white.opacity(0.1),in:Circle())
+                Image(systemName:plays ? "stop.fill" : "play.fill").frame(width:38,height:38).background(Color.primary.opacity(0.1),in:Circle())
                     .contentTransition(.symbolEffect(.replace))
             }.buttonStyle(.plain).accessibilityLabel(plays ? "Stop clip" : "Play clip from \(clip.date.formatted(date:.omitted,time:.shortened))")
             VStack(alignment:.leading,spacing:2) {
@@ -239,7 +239,7 @@ struct MonthGrid: View {
                             Text("\(number)").font(.footnote.weight(date == today ? .bold : .regular)).monospacedDigit()
                             Circle().fill(has ? Color.quiet : .clear).frame(width:6,height:6)
                         }.frame(maxWidth:.infinity,minHeight:36)
-                        .background(date >= selected.start && date < selected.end ? Color.white.opacity(0.08) : .clear)
+                        .background(date >= selected.start && date < selected.end ? Color.primary.opacity(0.08) : .clear)
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain).disabled(date > today).opacity(date > today ? 0.35 : 1)
                     .accessibilityLabel(date.formatted(.dateTime.month().day()) + (has ? ", has data" : ""))
@@ -292,12 +292,12 @@ struct SleepWeek: View {
                 .chartYScale(domain:0...max(8,(days.values.map { Double($0.inBed)/60 }.max() ?? 0)*1.1))
                 .chartYAxis {
                     AxisMarks(values:.automatic(desiredCount:4)) { value in
-                        AxisGridLine().foregroundStyle(.white.opacity(0.08))
+                        AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))
                         AxisValueLabel { if let hours = value.as(Double.self) { Text("\(Int(hours))h") } }
                     }
                 }
                 .modifier(WeekAxis(week:week,picked:$picked))
-                .overlay { if days.isEmpty { Text("No nights tracked this week").font(.subheadline).foregroundStyle(.secondary) } }
+                .overlay { if days.isEmpty { VStack(spacing:4) { Scenery("noNight",height:104); Text("No nights tracked this week").font(.subheadline).foregroundStyle(.secondary) } } }
                 Legend.stages
             }.card()
             HStack(spacing:8) {
@@ -357,7 +357,7 @@ struct WakeWeek: View {
                 .chartYScale(domain:range(days))
                 .chartYAxis {
                     AxisMarks(values:.automatic(desiredCount:4)) { value in
-                        AxisGridLine().foregroundStyle(.white.opacity(0.08))
+                        AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))
                         AxisValueLabel { if let minutes = value.as(Double.self) { Text(clock(Int(minutes))) } }
                     }
                 }
@@ -483,7 +483,7 @@ struct MonthSummary: View {
         let offset = (calendar.component(.weekday,from:start) - calendar.firstWeekday + 7) % 7
         VStack(alignment:.leading,spacing:14) {
             HStack(spacing:12) {
-                Image(systemName:month.kind.symbol).font(.title2).foregroundStyle(.yellow).frame(width:44,height:44).background(.white.opacity(0.08),in:Circle())
+                Image(systemName:month.kind.symbol).font(.title2).foregroundStyle(Color.gold).frame(width:44,height:44).background(Color.primary.opacity(0.08),in:Circle())
                 VStack(alignment:.leading,spacing:2) {
                     Text(month.kind.name).font(.headline)
                     Text(month.kind.note).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -499,14 +499,14 @@ struct MonthSummary: View {
                         ForEach(0..<7,id:\.self) { column in
                             let day = row*7 + column - offset + 1
                             Text(day >= 1 && day <= count ? "\(day)" : "").font(.caption2.weight(.medium)).monospacedDigit()
-                                .foregroundStyle(month.up[day] == nil ? Color.secondary : .white)
+                                .foregroundStyle(month.up[day] == nil ? Color.secondary : .primary)
                                 .frame(maxWidth:.infinity,minHeight:26)
                                 .background(day >= 1 && day <= count && month.up[day] != nil ? Color.quiet.opacity(0.6) : .clear,in:RoundedRectangle(cornerRadius:7,style:.continuous))
                         }
                     }
                 }
             }.accessibilityElement(children:.ignore).accessibilityLabel("Got up with an alarm on \(month.up.count) of \(count) days")
-        }.foregroundStyle(.white)
+        }.foregroundStyle(Color.primary)
     }
     private var comparison: String {
         guard let now = month.average, let before else { return "Average" }
@@ -653,7 +653,7 @@ struct NightDetail: View {
                         .accessibilityLabel(phase.stage.name).accessibilityValue("\(phase.minutes) minutes")
                 }
             }
-            if let picked { RuleMark(x:.value("Time",picked)).foregroundStyle(.white.opacity(0.6)).lineStyle(.init(lineWidth:1)) }
+            if let picked { RuleMark(x:.value("Time",picked)).foregroundStyle(Color.primary.opacity(0.6)).lineStyle(.init(lineWidth:1)) }
         }
         .chartYScale(domain:0...3).chartXScale(domain:s.start...date(max(1,sum.stages.count),s))
         .chartYAxis {
@@ -692,7 +692,7 @@ struct NightDetail: View {
                             .foregroundStyle(stages[i].color)
                     }
                 }
-                if let picked { RuleMark(x:.value("Time",picked)).foregroundStyle(.white.opacity(0.6)).lineStyle(.init(lineWidth:1)) }
+                if let picked { RuleMark(x:.value("Time",picked)).foregroundStyle(Color.primary.opacity(0.6)).lineStyle(.init(lineWidth:1)) }
             }
             .chartYScale(domain:0...top).chartYAxis(.hidden)
             .chartXScale(domain:s.start...date(max(1,stages.count),s))
@@ -793,15 +793,3 @@ struct ScoreCard: View {
 }
 
 func backgroundURL(_ id: UUID)->URL { URL.documentsDirectory.appending(path:"wall-\(id).jpg") }
-struct AlarmBackground: View {
-    let id: UUID
-    @State private var image: UIImage?
-    var body: some View {
-        GeometryReader { size in
-            if let image {
-                Image(uiImage:image).resizable().scaledToFill()
-                    .frame(width:size.size.width,height:size.size.height).clipped().overlay(.black.opacity(0.63))
-            }
-        }.ignoresSafeArea().onAppear { image = UIImage(contentsOfFile:backgroundURL(id).path) }
-    }
-}

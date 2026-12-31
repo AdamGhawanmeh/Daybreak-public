@@ -2,10 +2,20 @@ import SwiftUI
 import WakeCore
 
 extension Color {
-    static let dawn = Color(red:252.0/255,green:49.0/255,blue:76.0/255)
-    static let night = Color(red:24.0/255,green:24.0/255,blue:27.0/255)
-    static let panel = Color(red:39.0/255,green:39.0/255,blue:42.0/255)
-    static let sky = Color(red:0.37,green:0.78,blue:1)
+    static let dawn = Color(light:0xE0203F,dark:0xFC314C)
+    /// The ground of every screen, and the cards on it.
+    static let night = Color(light:0xF5F1F4,dark:0x18181B)
+    static let panel = Color(light:0xFFFFFF,dark:0x27272A)
+    static let dusk = Color(light:0x3A2E5C,dark:0x2A2344)
+    static let sky = Color(light:0x1070AD,dark:0x5EC7FF)
+    /// Accents that also carry text, so they are darker on a light ground.
+    static let leaf = Color(light:0x0E7765,dark:0x63E6D2)
+    static let amber = Color(light:0xAA4E08,dark:0xFF9F0A)
+    static let gold = Color(light:0x8F6000,dark:0xFFD60A)
+    init(light: Int,dark: Int) {
+        func color(_ hex: Int) -> UIColor { UIColor(red:Double(hex>>16 & 255)/255,green:Double(hex>>8 & 255)/255,blue:Double(hex & 255)/255,alpha:1) }
+        self.init(uiColor:UIColor { $0.userInterfaceStyle == .dark ? color(dark) : color(light) })
+    }
 }
 struct Primary: ButtonStyle {
     func makeBody(configuration:Configuration) -> some View {
@@ -18,8 +28,8 @@ struct Primary: ButtonStyle {
 struct Secondary: ButtonStyle {
     func makeBody(configuration:Configuration) -> some View {
         configuration.label.font(.subheadline.weight(.semibold)).frame(maxWidth:.infinity).frame(height:46)
-            .background(.white.opacity(configuration.isPressed ? 0.16 : 0.09),in:RoundedRectangle(cornerRadius:13))
-            .foregroundStyle(configuration.role == .destructive ? Color.dawn : .white)
+            .background(Color.primary.opacity(configuration.isPressed ? 0.16 : 0.08),in:RoundedRectangle(cornerRadius:13))
+            .foregroundStyle(configuration.role == .destructive ? Color.dawn : .primary)
     }
 }
 extension View {
@@ -80,39 +90,31 @@ struct Home: View {
     private var habits: [Habit] { (store.data.habits ?? []).filter { $0.ended == nil } }
     var body: some View {
         VStack(spacing:0) {
-            HStack {
-                Text("Alarm").font(.largeTitle.bold())
-                Spacer()
-                Button { route = .quick } label: { Image(systemName:"timer").frame(width:44,height:44) }.accessibilityLabel("Quick alarm")
-                Menu {
-                    Picker("Sort",selection:$byEnabled) {
-                        Text("By time").tag(false)
-                        Text("Enabled first").tag(true)
-                    }
-                    Button("Delete disabled alarms",systemImage:"trash",role:.destructive){ confirm = true }
-                        .disabled(!alarms.contains{ !$0.rule.enabled })
-                } label: { Image(systemName:"ellipsis").frame(width:40,height:44) }
-                .accessibilityLabel("Alarm options")
-            }.font(.title2).foregroundStyle(.white)
-            .padding(.horizontal,20).padding(.top,8)
-            if let a = store.data.alarms.filter({$0.rule.enabled}).min(by:{$0.due < $1.due}) {
-                HStack(spacing:6) {
-                    Image(systemName:"alarm.fill").foregroundStyle(Color.dawn)
-                    Text(alarms.contains { $0.checking } ? "Wake Up Check is waiting" : "Rings in \(until(a.due,from:Date()))").font(.subheadline.weight(.medium)).accessibilityIdentifier("next")
-                    Spacer()
-                }.padding(.horizontal,20).padding(.top,2)
-            } else if !alarms.isEmpty {
-                Text("No alarm is on").font(.subheadline.weight(.medium)).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.top,2)
+            Banner(light:Landscape.light(at:now),height:alarms.isEmpty && habits.isEmpty ? 118 : 146) {
+                VStack(alignment:.leading,spacing:0) {
+                    HStack(spacing:2) {
+                        Text("Alarm").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button { route = .quick } label: { Image(systemName:"timer").frame(width:44,height:44) }.accessibilityLabel("Quick alarm")
+                        Menu {
+                            Picker("Sort",selection:$byEnabled) {
+                                Text("By time").tag(false)
+                                Text("Enabled first").tag(true)
+                            }
+                            Button("Delete disabled alarms",systemImage:"trash",role:.destructive){ confirm = true }
+                                .disabled(!alarms.contains{ !$0.rule.enabled })
+                        } label: { Image(systemName:"ellipsis").frame(width:40,height:44) }
+                        .accessibilityLabel("Alarm options")
+                    }.font(.title2)
+                    upcoming
+                }.padding(.horizontal,20).padding(.top,8)
             }
             if alarms.isEmpty && habits.isEmpty {
                 Spacer()
-                Image(systemName:"alarm.fill").font(.system(size:82))
-                    .foregroundStyle(.white,Color.dawn).rotationEffect(.degrees(-12))
-                    .padding(28).background(Color.panel,in:Circle())
-                Text("Set your first alarm").font(.title2.bold()).padding(.top,20)
-                Text("Choose a time and a wake-up mission.").font(.subheadline).foregroundStyle(.secondary).padding(.top,6)
-                Button("Add alarm"){route = .add}.buttonStyle(Primary()).frame(maxWidth:225).padding(.top,24)
-                Spacer()
+                Scenery("noAlarm",height:220)
+                Text("Set your first alarm").font(.title2.bold()).padding(.top,14)
+                Button("Add alarm"){route = .add}.buttonStyle(Primary()).frame(maxWidth:225).padding(.top,20)
+                Spacer(); Spacer()
             } else {
                 ScrollView {
                     LazyVStack(spacing:8) {
@@ -150,7 +152,7 @@ struct Home: View {
                     Text(store.removed.count == 1 ? "Alarm deleted" : "\(store.removed.count) alarms deleted").font(.subheadline.weight(.medium))
                     Spacer()
                     Button("Undo") { Task { await store.restore() } }.font(.subheadline.bold()).foregroundStyle(Color.dawn)
-                }.padding(.horizontal,18).frame(height:50).background(Color(white:0.24),in:Capsule()).padding(.leading,16).padding(.trailing,96).padding(.bottom,26)
+                }.padding(.horizontal,18).frame(height:50).background(Color(light:0xE4DEE6,dark:0x3D3D40),in:Capsule()).padding(.leading,16).padding(.trailing,96).padding(.bottom,26)
                 .transition(.move(edge:.bottom).combined(with:.opacity))
             }
         }.animation(.snappy,value:store.removed.count)
@@ -164,9 +166,19 @@ struct Home: View {
             Button("Delete",role:.destructive){Task{await store.remove([a])}}
         } message:{Text($0.rule.name)}
     }
+    @ViewBuilder private var upcoming: some View {
+        if let a = store.data.alarms.filter({$0.rule.enabled}).min(by:{$0.due < $1.due}) {
+            HStack(spacing:6) {
+                Image(systemName:"alarm.fill").accessibilityHidden(true)
+                Text(alarms.contains { $0.checking } ? "Wake Up Check is waiting" : "Rings in \(until(a.due,from:Date()))").accessibilityIdentifier("next")
+            }.font(.subheadline.weight(.semibold)).padding(.horizontal,12).frame(height:32).background(.black.opacity(0.32),in:Capsule())
+        } else if !alarms.isEmpty {
+            Label("No alarm is on",systemImage:"moon.zzz.fill").font(.subheadline.weight(.semibold)).padding(.horizontal,12).frame(height:32).background(.black.opacity(0.32),in:Capsule())
+        }
+    }
     func pill(_ name:String,_ icon:String,_ target:Route) -> some View {
         Button { expanded = false; route = target } label:{
-            Label(name,systemImage:icon).font(.headline).foregroundStyle(.white).padding(16).background(Color.panel,in:Capsule())
+            Label(name,systemImage:icon).font(.headline).foregroundStyle(Color.primary).padding(16).background(Color.panel,in:Capsule())
         }
     }
 }
@@ -190,20 +202,23 @@ struct AlarmCard: View {
         return r.weekdays.sorted().map{Calendar.current.shortWeekdaySymbols[$0-1]}.joined(separator:" ")
     }
     var body: some View {
-        HStack {
+        HStack(spacing:12) {
             Button { if r.quick { store.message = "A quick alarm cannot be edited. Delete it and set a new one." } else { route = .edit(a) } } label: {
-                VStack(alignment:.leading,spacing:3) {
+                HStack(spacing:14) {
+                AlarmThumb(rule:r,stamp:a.id)
+                VStack(alignment:.leading,spacing:2) {
                     Text(r.label).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    ClockText(date:a.due,size:42)
-                    HStack(spacing:7){
+                    ClockText(date:a.due,size:38)
+                    HStack(spacing:5){
                         ForEach(Array(r.missions.prefix(3).enumerated()),id:\.offset){ _,m in
-                            Image(systemName:m.symbol).foregroundStyle(m.color)
+                            MissionThumb(mission:m,size:24)
                         }
-                        Text(schedule).foregroundStyle(.secondary).lineLimit(2)
+                        Text(schedule).foregroundStyle(.secondary).lineLimit(2).padding(.leading,r.missions.isEmpty ? 0 : 3)
                     }.font(.footnote.weight(.medium))
                     if store.isIncomplete(a,now:Date()) {
-                        Label("Incomplete · Retry in Settings",systemImage:"exclamationmark.triangle.fill").font(.caption).foregroundStyle(.yellow)
+                        Label("Incomplete · Retry in Settings",systemImage:"exclamationmark.triangle.fill").font(.caption).foregroundStyle(Color.gold)
                     }
+                }
                 }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
             }.buttonStyle(.plain).opacity(r.enabled ? 1 : 0.43)
             VStack(alignment:.trailing,spacing:8) {
@@ -227,7 +242,7 @@ struct AlarmCard: View {
                 .tint(.secondary)
                 .accessibilityLabel("Options for "+r.name)
             }
-        }.padding(.horizontal,18).padding(.vertical,14).background(Color.panel,in:RoundedRectangle(cornerRadius:18,style:.continuous))
+        }.padding(.leading,12).padding(.trailing,16).padding(.vertical,12).background(Color.panel,in:RoundedRectangle(cornerRadius:18,style:.continuous))
     }
 }
 
@@ -244,8 +259,8 @@ struct Quick: View {
     }
     var body: some View {
         NavigationStack {
-            VStack(spacing:20) {
-                Spacer(minLength:0)
+            VStack(spacing:18) {
+                Scenery("quick",height:104).padding(.top,4)
                 VStack(spacing:4) {
                     Text(String(format:"%02d:%02d",minutes/60,minutes%60)).font(.system(size:69,weight:.bold,design:.rounded)).monospacedDigit().contentTransition(.numericText())
                     Text(minutes == 0 ? "Add some time" : "Rings at \(Date().addingTimeInterval(Double(minutes*60)).formatted(date:.omitted,time:.shortened))").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
@@ -254,12 +269,12 @@ struct Quick: View {
                 LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:3),spacing:10) {
                     ForEach([1,5,10,15,30,60],id:\.self) { m in
                         Button(m == 60 ? "+1 hour" : "+\(m) min"){minutes = min(1440,minutes+m)}
-                            .font(.headline).frame(maxWidth:.infinity).frame(height:56).background(Color.panel,in:Capsule()).foregroundStyle(.white)
+                            .font(.headline).frame(maxWidth:.infinity).frame(height:56).background(Color.panel,in:Capsule()).foregroundStyle(Color.primary)
                     }
                 }
                 VStack(spacing:0) {
                     NavigationLink { SoundSettings(rule:$rule) } label: {
-                        HStack { Text("Sound"); Spacer(); Text(Tones.name(rule.tone)).foregroundStyle(.secondary); Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary) }.foregroundStyle(.white).padding(.vertical,12)
+                        HStack { Text("Sound"); Spacer(); Text(Tones.name(rule.tone)).foregroundStyle(.secondary); Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary) }.foregroundStyle(Color.primary).padding(.vertical,12)
                     }
                     Divider()
                     Toggle("Math mission",isOn:Binding(get:{!rule.steps.isEmpty},set:{rule.steps = $0 ? [Step(.math,count:1)] : []})).padding(.vertical,8)

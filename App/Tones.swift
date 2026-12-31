@@ -5,15 +5,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WakeCore
 
-/// Alarm sounds: generated ones in the bundle and the user's own files.
+/// Alarm sounds: recorded and generated ones in the bundle, and the user's own files.
 enum Tones {
     struct Tone: Identifiable, Hashable { let id: String; let name: String }
-    struct Group: Identifiable { let id: String; let tones: [Tone] }
+    struct Group: Identifiable { let id: String; let tones: [Tone]; var picture: String { "sound-"+id } }
     static let standard = "Pulse", loudest = "Beacon"
     static let groups = [
         Group(id:"Classic",tones:[.init(id:"Pulse",name:"Pulse"),.init(id:"Bell",name:"Bell"),.init(id:"Clock",name:"Old clock"),.init(id:"Digital",name:"Digital")]),
-        Group(id:"Gentle",tones:[.init(id:"Harp",name:"Harp"),.init(id:"Birds",name:"Birds"),.init(id:"Chimes",name:"Chimes"),.init(id:"Glow",name:"Morning glow")]),
-        Group(id:"Upbeat",tones:[.init(id:"Marimba",name:"Marimba"),.init(id:"March",name:"March"),.init(id:"Arcade",name:"Arcade")]),
+        Group(id:"Gentle",tones:[.init(id:"Harp",name:"Harp"),.init(id:"Birds",name:"Birds"),.init(id:"Chimes",name:"Chimes"),.init(id:"Windchime",name:"Wind chimes"),.init(id:"Glow",name:"Morning glow"),.init(id:"Prelude",name:"Piano prelude")]),
+        Group(id:"Upbeat",tones:[.init(id:"Marimba",name:"Marimba"),.init(id:"March",name:"March"),.init(id:"Stroll",name:"Stroll"),.init(id:"Arcade",name:"Arcade")]),
         Group(id:"Loud",tones:[.init(id:"Beacon",name:"Beacon"),.init(id:"Siren",name:"Siren"),.init(id:"Buzzer",name:"Buzzer"),.init(id:"Rooster",name:"Rooster")])
     ]
     /// iOS looks for alert sounds that are not in the bundle here.
@@ -149,19 +149,19 @@ struct SoundSettings: View {
                     Slider(value:$rule.volume,in:0.1...1) { Text("Volume") }.onChange(of:rule.volume) { _,value in sampler.adjust(value) }
                     Image(systemName:"speaker.wave.3.fill").foregroundStyle(.secondary)
                 }
-                Toggle("Vibration",isOn:$rule.vibrate)
-                Picker("Gentle wake-up",selection:$rule.gentleSeconds) {
+                Toggle(isOn:$rule.vibrate) { RowLabel("Vibration","iphone.radiowaves.left.and.right",.orange) }
+                Picker(selection:$rule.gentleSeconds) {
                     Text("Off").tag(0)
                     ForEach(Rule.gentleDurations,id:\.self) { Text($0 < 60 ? "\($0) seconds" : $0 == 60 ? "1 minute" : "\($0/60) minutes").tag($0) }
-                }
-            } footer: { Text("Gentle wake-up raises the volume slowly. The system alert that appears when Daybreak is closed always plays at full volume.") }
+                } label: { RowLabel("Gentle wake-up","sunrise.fill",.pink) }
+            } header: { InfoHeader("Volume","Gentle wake-up raises the volume slowly. The system alert that appears when Daybreak is closed always plays at full volume.") }
             Section {
-                Toggle("Louder after \(Rule.backupDelay) seconds",isOn:Binding(get:{ rule.backupAfter > 0 },set:{ rule.backupAfter = $0 ? Rule.backupDelay : 0 }))
-                Toggle("Say the time",isOn:$rule.speakTime)
-                Toggle("Say the label",isOn:$rule.speakLabel).disabled(rule.title.isEmpty)
+                Toggle(isOn:Binding(get:{ rule.backupAfter > 0 },set:{ rule.backupAfter = $0 ? Rule.backupDelay : 0 })) { RowLabel("Louder after \(Rule.backupDelay) seconds","speaker.wave.3.fill",.red) }
+                Toggle(isOn:$rule.speakTime) { RowLabel("Say the time","clock.fill",.blue) }
+                Toggle(isOn:$rule.speakLabel) { RowLabel("Say the label","quote.bubble.fill",.blue) }.disabled(rule.title.isEmpty)
             } header: { Text("Extra help") }
             Section("Your sounds") {
-                ForEach(own) { row($0.id,$0.name) }.onDelete { set in
+                ForEach(own) { row($0.id,$0.name,"sound-Own") }.onDelete { set in
                     for i in set { if rule.tone == own[i].id { rule.tone = Tones.standard }; Tones.remove(own[i].id) }
                     own = Tones.own
                 }
@@ -175,8 +175,8 @@ struct SoundSettings: View {
                     } else { Label("Record a sound",systemImage:"mic.circle.fill") }
                 }
             }
-            ForEach(Tones.groups) { group in Section(group.id) { ForEach(group.tones) { row($0.id,$0.name) } } }
-            Section { row(nil,"System alarm sound") } footer: { Text("Daybreak plays \(Tones.name(Tones.standard)) instead while it is open.") }
+            ForEach(Tones.groups) { group in Section(group.id) { ForEach(group.tones) { row($0.id,$0.name,group.picture) } } }
+            Section { row(nil,"System alarm sound","part-phone") } header: { InfoHeader("iPhone","Daybreak plays \(Tones.name(Tones.standard)) instead while it is open.") }
         }
         .scrollContentBackground(.hidden).background(Color.night).navigationTitle("Sound")
         .onDisappear { sampler.stop(); if taper.began != nil { finishTape() } }
@@ -191,13 +191,14 @@ struct SoundSettings: View {
         .alert("This sound cannot be used",isPresented:Binding(get:{ issue != nil },set:{ if !$0 { issue = nil } })) { Button("OK"){} } message:{ Text(issue ?? "") }
     }
     private func finishTape() { Task { if let id = await taper.stop() { rule.tone = id; own = Tones.own } } }
-    private func row(_ id: String?,_ name: String) -> some View {
+    private func row(_ id: String?,_ name: String,_ picture: String) -> some View {
         HStack {
             Button { rule.tone = id; if let id, sampler.playing != id { sampler.toggle(id,volume:rule.volume) } else if id == nil { sampler.stop() } } label: {
                 HStack {
-                    Image(systemName:rule.tone == id ? "checkmark.circle.fill" : "circle").foregroundStyle(rule.tone == id ? Color.dawn : .secondary)
-                    Text(name).foregroundStyle(.white)
+                    Drawing(picture,34)
+                    Text(name).foregroundStyle(Color.primary)
                     Spacer()
+                    if rule.tone == id { Image(systemName:"checkmark").fontWeight(.bold).foregroundStyle(Color.dawn) }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityAddTraits(rule.tone == id ? .isSelected : [])
             if let id { Button { sampler.toggle(id,volume:rule.volume) } label: { Image(systemName:sampler.playing == id ? "stop.circle.fill" : "play.circle.fill").font(.title2) }.buttonStyle(.borderless).accessibilityLabel(sampler.playing == id ? "Stop \(name)" : "Play \(name)") }

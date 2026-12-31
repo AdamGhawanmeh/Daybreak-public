@@ -91,8 +91,7 @@ struct BedtimeCard: View {
     var body: some View {
         VStack(spacing:12) {
             Toggle(isOn:Binding(get:{ bedtime.isOn },set:{ on in Task { await bedtime.set(on,at:bedtime.minute) } })) {
-                Text("Remind me every day").font(.subheadline.weight(.medium))
-                Text("Start tracking from the notification").font(.footnote).foregroundStyle(.secondary)
+                RowLabel("Remind me every day","bell.fill",.orange).font(.subheadline.weight(.medium))
             }
             if bedtime.isOn {
                 DatePicker("Time",selection:Binding(get:{ Calendar.current.date(bySettingHour:bedtime.minute/60,minute:bedtime.minute%60,second:0,of:Date()) ?? Date() },set:{ date in

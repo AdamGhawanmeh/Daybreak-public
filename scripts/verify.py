@@ -1,5 +1,5 @@
 """Run on each unsigned device build, before publishing to the private repository."""
-import plistlib, sys, zipfile
+import io, plistlib, sys, wave, zipfile
 from pathlib import Path
 ipa = Path(sys.argv[1])
 root = "Payload/Daybreak.app/"
@@ -10,8 +10,13 @@ with zipfile.ZipFile(ipa) as z:
         assert info.get("NS"+key+"UsageDescription"), key+" permission missing"
     assert info["CFBundleSupportedPlatforms"] == ["iPhoneOS"]
     assert z.getinfo(root+info["CFBundleExecutable"]).file_size > 0
-    for name in "Pulse Beacon Silence Noise Pink Brown Rain Roof Surf Stream Breeze Fan Cabin Fire Heartbeat Drone Crickets Bell Clock Digital Harp Birds Chimes Glow Marimba March Arcade Siren Buzzer Rooster Groove".split():
-        assert z.getinfo(root+name+".wav").file_size > 44
+    for name in "Pulse Beacon Digital Arcade Siren Buzzer Bell Clock Rooster Harp Birds Chimes Windchime Glow Prelude Marimba March Stroll Silence Groove Noise Pink Brown Heartbeat Drone".split():
+        with wave.open(io.BytesIO(z.read(root+name+".wav"))) as sound:
+            assert sound.getsampwidth() == 2 and sound.getcomptype() == "NONE", name+" is not plain 16-bit audio"
+            assert 1 < sound.getnframes()/sound.getframerate() < 30, name+" is too long for an alert" # iOS falls back to its own sound otherwise.
+    for name in "Surf Rain Roof Thunder Stream Breeze Crickets Fire Purr Piano Bowl Fan Cabin".split():
+        assert z.getinfo(root+name+".m4a").file_size > 500_000, name
+    assert z.getinfo(root+"Assets.car").file_size > 2_000_000, "pictures missing"
     assert "audio" in info["UIBackgroundModes"], "background audio missing"
     assert [i["UIApplicationShortcutItemType"] for i in info["UIApplicationShortcutItems"]] == ["daybreak://add"], "quick action missing"
     names = z.namelist()

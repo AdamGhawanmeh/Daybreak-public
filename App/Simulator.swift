@@ -40,7 +40,7 @@ extension AlarmStore {
             if back == 0 { s.clips = [(158,-22.0),(166,-34.0)].map { SnoreClip(file:"demo.wav",date:start.addingTimeInterval($0.0*60),decibels:$0.1,confidence:0.9) } }
             return s
         }
-        if let sound = Bundle.main.url(forResource:"Surf",withExtension:"wav") { try? FileManager.default.copyItem(at:sound,to:SnoreFiles.url("demo.wav")) }
+        if let sound = Bundle.main.url(forResource:"Noise",withExtension:"wav") { try? FileManager.default.copyItem(at:sound,to:SnoreFiles.url("demo.wav")) }
         data.wakes = (0..<9).compactMap { back in
             let day = Calendar.current.date(byAdding:.day,value:-back,to:Calendar.current.startOfDay(for:Date()))!, due = day.addingTimeInterval(7*3600)
             let snoozes = back % 3 == 1 ? 1 : 0, up = due.addingTimeInterval(Double(180 + back*140 % 900 + snoozes*300))
@@ -81,6 +81,22 @@ extension AlarmStore {
             a.engaged = a.due; a.progress = 1
         }
         await replace(nil,with:a,event:"Seeded")
+    }
+}
+
+/// Screens that otherwise take several taps to reach.
+struct DemoScreen: View {
+    @EnvironmentObject private var store: AlarmStore
+    @State private var rule = Rule()
+    var body: some View {
+        switch AlarmStore.scene {
+        case "tones": NavigationStack { SoundSettings(rule:$rule) }
+        case "step": NavigationStack { StepEditor(step:MissionPicker.fresh(.memory),action:"Add mission") { _ in } }
+        case "walls": ScrollView { WallPicker(chosen:"ocean") { _ in }.padding(.vertical,20); LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:2)) { ForEach(Mission.allCases,id:\.self) { MissionDemo(mission:$0) } }.padding() }.background(Color.night)
+        case "habit": HabitEditor(old:nil)
+        case "score": ScorePage(morning:MorningSummary(store,on:Date()))
+        default: Scenery("awake")
+        }
     }
 }
 #endif

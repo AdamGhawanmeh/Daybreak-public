@@ -38,6 +38,9 @@ struct Editor: View {
     @State private var deleting = false
     @State private var wallpaper: PhotosPickerItem?
     @State private var hasWallpaper = false
+    /// A new photo, written when the alarm is saved.
+    @State private var photo: Data?
+    private let hadWallpaper: Bool
     private let original: Rule
     private let first: Date
 
@@ -56,7 +59,8 @@ struct Editor: View {
         original = rule
         _r = State(initialValue:rule)
         _time = State(initialValue:first)
-        _hasWallpaper = State(initialValue:FileManager.default.fileExists(atPath:backgroundURL(rule.id).path))
+        hadWallpaper = FileManager.default.fileExists(atPath:backgroundURL(rule.id).path)
+        _hasWallpaper = State(initialValue:hadWallpaper)
     }
     /// The rule with the chosen clock time.
     private var draft: Rule {
@@ -67,7 +71,7 @@ struct Editor: View {
         rule.enabled = true
         return rule
     }
-    private var changed: Bool { r != original || time != first }
+    private var changed: Bool { r != original || time != first || photo != nil || hasWallpaper != hadWallpaper }
     var body: some View {
         NavigationStack {
             Form {
@@ -88,17 +92,22 @@ struct Editor: View {
                     NavigationLink { SnoozeSettings(rule:$r) } label: {
                         LabeledContent("Snooze",value:r.snoozeLimit == 0 ? "Off" : "\(r.snoozeMinutes) min, \(r.snoozeLimit < 0 ? "no limit" : "\(r.snoozeLimit)×")")
                     }
-                    Picker("Wake Up Check",selection:$r.checkMinutes) {
+                    Picker(selection:$r.checkMinutes) {
                         Text("Off").tag(0)
                         ForEach(Set(Rule.checkIntervals + [r.checkMinutes]).filter { $0 > 0 }.sorted(),id:\.self) { Text("After \($0) min").tag($0) }
+                    } label: {
+                        HStack(spacing:2) { Text("Wake Up Check"); Info("Wake Up Check","Daybreak asks whether you are awake. Without an answer in \(Occurrence.checkWindow) seconds the alarm rings again, until you confirm.") }
                     }
-                } footer: {
-                    if r.checkMinutes > 0 { Text("Daybreak asks whether you are awake. Without an answer in \(Occurrence.checkWindow) seconds the alarm rings again, until you confirm.") }
                 }
                 Section {
-                    PhotosPicker(hasWallpaper ? "Change background" : "Add background",selection:$wallpaper,matching:.images)
-                    if hasWallpaper { Button("Remove background",role:.destructive) { try? FileManager.default.removeItem(at:backgroundURL(r.id)); hasWallpaper = false; wallpaper = nil } }
-                }
+                    WallPicker(chosen:hasWallpaper ? nil : r.scene ?? Wall.standard) { scene in
+                        r.scene = scene == Wall.standard ? nil : scene
+                        hasWallpaper = false; photo = nil; wallpaper = nil
+                    }.padding(.vertical,12).listRowInsets(EdgeInsets())
+                    PhotosPicker(selection:$wallpaper,matching:.images) {
+                        HStack { Label(hasWallpaper ? "Your photo" : "Use your own photo",systemImage:"photo.fill"); Spacer(); if hasWallpaper { Image(systemName:"checkmark.circle.fill").foregroundStyle(Color.dawn) } }
+                    }
+                } header: { Text("Background").textCase(nil) }
                 if old != nil { Section { Button("Delete alarm",role:.destructive) { deleting = true }.frame(maxWidth:.infinity) } }
             }.listSectionSpacing(10).contentMargins(.top,8,for:.scrollContent).scrollContentBackground(.hidden).background(Color.night)
             .navigationTitle(old == nil ? "Add alarm" : "Edit alarm").navigationBarTitleDisplayMode(.inline)
@@ -129,6 +138,11 @@ struct Editor: View {
         if let problem = r.steps.compactMap(\.issue).first { issue = problem; return }
         let rule = draft
         guard let date = rule.next(after:Date()) else { return }
+        do {
+            // The lock screen can appear before the first unlock of the day.
+            if let photo { try photo.write(to:backgroundURL(r.id),options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication]) }
+            else if !hasWallpaper && hadWallpaper { try FileManager.default.removeItem(at:backgroundURL(r.id)) }
+        } catch { issue = "This picture cannot be used. " + error.localizedDescription; return }
         LastUsed.keep(rule)
         dismiss()
         Task { await store.replace(old,with:Occurrence(rule,at:date),event:"Saved") }
@@ -138,9 +152,7 @@ struct Editor: View {
         do {
             guard let data = try await pick.loadTransferable(type:Data.self), let image = UIImage(data:data)?.preparingThumbnail(of:CGSize(width:1440,height:2560)),
                   let bytes = image.jpegData(compressionQuality:0.8) else { throw CocoaError(.fileReadCorruptFile) }
-            // The lock screen can appear before the first unlock of the day.
-            try bytes.write(to:backgroundURL(r.id),options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
-            hasWallpaper = true
+            photo = bytes; hasWallpaper = true
         } catch { issue = "This picture cannot be used. " + error.localizedDescription }
     }
     private var repeatDays: some View {
@@ -150,7 +162,7 @@ struct Editor: View {
                     let d = (Calendar.current.firstWeekday - 1 + offset) % 7 + 1
                     Button { if !r.weekdays.insert(d).inserted { r.weekdays.remove(d) } } label: {
                         Text(Calendar.current.veryShortWeekdaySymbols[d-1]).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:36)
-                            .background(r.weekdays.contains(d) ? Color.dawn : .clear,in:Circle())
+                            .foregroundStyle(r.weekdays.contains(d) ? Color.white : .primary).background(r.weekdays.contains(d) ? Color.dawn : .clear,in:Circle())
                     }.buttonStyle(.plain).accessibilityLabel(Calendar.current.weekdaySymbols[d-1]).accessibilityAddTraits(r.weekdays.contains(d) ? .isSelected : [])
                 }
             }
@@ -162,9 +174,9 @@ struct Editor: View {
             ForEach(r.steps) { step in
                 Button { editing = step } label: {
                     HStack(spacing:12) {
-                        Image(systemName:step.mission.symbol).foregroundStyle(step.mission.color).frame(width:36,height:36).background(step.mission.color.opacity(0.15),in:RoundedRectangle(cornerRadius:10,style:.continuous))
+                        MissionThumb(mission:step.mission,size:42)
                         VStack(alignment:.leading,spacing:1) {
-                            Text(step.mission.name).foregroundStyle(.white)
+                            Text(step.mission.name).foregroundStyle(Color.primary)
                             Text(step.detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
@@ -185,7 +197,7 @@ struct EmojiField: View {
     @Binding var emoji: String?
     @State private var text = ""
     var body: some View {
-        TextField("🙂",text:$text).multilineTextAlignment(.center).frame(width:44,height:36).background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:10,style:.continuous))
+        TextField("🙂",text:$text).multilineTextAlignment(.center).frame(width:44,height:36).background(Color.primary.opacity(0.07),in:RoundedRectangle(cornerRadius:10,style:.continuous))
             .accessibilityLabel("Emoji")
             .onAppear { text = emoji ?? "" }
             .onChange(of:text) { _,value in

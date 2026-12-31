@@ -233,7 +233,7 @@ struct WeatherHeader: View {
             VStack(alignment:.leading,spacing:10) {
                 if let forecast = model.forecast, let current = forecast.current(at:now) {
                     Button(action:open) { summary(cache,forecast,current) }.buttonStyle(.plain).accessibilityHint("Opens the forecast")
-                    if !model.loading, let trouble = model.trouble { Text(trouble.text).font(.footnote).foregroundStyle(.orange) }
+                    if !model.loading, let trouble = model.trouble { Text(trouble.text).font(.footnote).foregroundStyle(Color.amber) }
                 } else {
                     HStack(spacing:12) {
                         if model.loading { ProgressView() } else { Image(systemName:model.trouble == .offline ? "wifi.slash" : "cloud.fill").foregroundStyle(.secondary) }
@@ -258,7 +258,7 @@ struct WeatherHeader: View {
         } else {
             Button(action:add) {
                 HStack(spacing:14) {
-                    Image(systemName:"cloud.sun.fill").symbolRenderingMode(.multicolor).font(.title2)
+                    Drawing("sky-partly",54)
                     VStack(alignment:.leading,spacing:2) {
                         Text("Add weather").font(.headline)
                         Text("Off until you choose a place").font(.footnote).foregroundStyle(.secondary)
@@ -272,7 +272,7 @@ struct WeatherHeader: View {
     private func summary(_ cache: WeatherCache,_ forecast: Forecast,_ current: Forecast.Sample) -> some View {
         let unit = choice.unit, today = forecast.today(at:now)
         return HStack(spacing:14) {
-            Image(systemName:current.sky.symbol(day:current.isDay)).symbolRenderingMode(.multicolor).font(.system(size:38)).frame(width:52)
+            Drawing(current.sky.picture(day:current.isDay),68)
             VStack(alignment:.leading,spacing:2) {
                 Text(cache.place.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text([current.sky.name,today.map { "\(unit.text($0.high)) / \(unit.text($0.low))" }].compactMap { $0 }.joined(separator:" · ")).font(.footnote).foregroundStyle(.secondary)
@@ -315,7 +315,7 @@ struct WeatherDetail: View {
     @ViewBuilder private func content(_ forecast: Forecast,_ current: Forecast.Sample) -> some View {
         let unit = choice.unit, today = forecast.today(at:now)
         VStack(spacing:4) {
-            Image(systemName:current.sky.symbol(day:current.isDay)).symbolRenderingMode(.multicolor).font(.system(size:54)).frame(height:62)
+            Drawing(current.sky.picture(day:current.isDay),140)
             Text(unit.text(current.temperature)).font(.system(size:64,weight:.bold,design:.rounded)).monospacedDigit()
             Text(current.sky.name).font(.headline)
             if let today { Text("High \(unit.text(today.high)) · Low \(unit.text(today.low))").foregroundStyle(.secondary) }
@@ -332,7 +332,7 @@ struct WeatherDetail: View {
                 ForEach(forecast.hours(from:now)) { hour in
                     VStack(spacing:8) {
                         Text(text(hour.date,.dateTime.hour(),forecast.zone)).font(.caption).foregroundStyle(.secondary)
-                        Image(systemName:hour.sky.symbol(day:hour.isDay)).symbolRenderingMode(.multicolor).frame(height:22)
+                        Drawing(hour.sky.picture(day:hour.isDay),36)
                         Text(unit.text(hour.temperature)).font(.subheadline.weight(.semibold)).monospacedDigit()
                         Text(percent(hour.rainChance)).font(.caption).foregroundStyle(Color.sky)
                     }.accessibilityElement(children:.ignore)
@@ -346,7 +346,7 @@ struct WeatherDetail: View {
                 HStack(spacing:10) {
                     Text(day.id == today?.id ? "Today" : text(day.date,.dateTime.weekday(.wide),forecast.dayZone)).frame(maxWidth:.infinity,alignment:.leading)
                     Text(percent(day.rainChance)).font(.footnote).foregroundStyle(Color.sky).frame(width:44,alignment:.trailing)
-                    Image(systemName:day.sky.symbol()).symbolRenderingMode(.multicolor).frame(width:34)
+                    Drawing(day.sky.picture(),32)
                     Text(unit.text(day.low)).foregroundStyle(.secondary).frame(width:42,alignment:.trailing)
                     Text(unit.text(day.high)).fontWeight(.semibold).frame(width:42,alignment:.trailing)
                 }.monospacedDigit().accessibilityElement(children:.ignore)
@@ -388,20 +388,20 @@ struct WeatherSetup: View {
                         ForEach(results) { place in
                             Button { model.choose(place); dismiss() } label: {
                                 VStack(alignment:.leading,spacing:2) {
-                                    Text(place.name).foregroundStyle(.white)
+                                    Text(place.name).foregroundStyle(Color.primary)
                                     if !place.detail.isEmpty { Text(place.detail).font(.footnote).foregroundStyle(.secondary) }
                                 }
                             }
                         }
                     }
-                    if let problem { Text(problem).font(.footnote).foregroundStyle(.orange) }
+                    if let problem { Text(problem).font(.footnote).foregroundStyle(Color.amber) }
                 } header: { Text("Search for a place") } footer: { Text("Nothing is sent before you tap Search.") }.listRowBackground(Color.panel)
                 Section {
                     Button { asked = true; model.locate() } label: {
                         HStack { Label("Use approximate location",systemImage:"location.fill"); Spacer(); if asked && model.loading { ProgressView() } }
                     }.disabled(asked && model.loading)
                     if asked, let trouble = model.trouble, trouble == .denied || trouble == .lost {
-                        Text(trouble.text).font(.footnote).foregroundStyle(.orange)
+                        Text(trouble.text).font(.footnote).foregroundStyle(Color.amber)
                         if trouble == .denied { Link("Open iOS settings",destination:URL(string:UIApplication.openSettingsURLString)!) }
                     }
                 } header: { Text("Or follow where you are") } footer: { Text("Read only while Daybreak is open, each time the weather is refreshed.") }.listRowBackground(Color.panel)

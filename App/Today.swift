@@ -40,9 +40,9 @@ extension WakeGrade {
     var color: Color {
         switch self {
         case .none: return .secondary
-        case .rough: return .orange
+        case .rough: return .amber
         case .steady: return .sky
-        case .bright: return .mint
+        case .bright: return .leaf
         }
     }
 }
@@ -81,13 +81,18 @@ struct TodayView: View {
     let now: Date
     var body: some View {
         let hour = Calendar.current.component(.hour,from:now), morning = MorningSummary(store,on:now)
+        VStack(spacing:0) {
+        Banner(light:Landscape.light(at:now),height:128) {
+            VStack(alignment:.leading,spacing:2) {
+                Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.subheadline.bold())
+                Text(4..<12 ~= hour ? "Good morning" : 12..<18 ~= hour ? "Good afternoon" : "Good evening").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            }.padding(.horizontal,20).padding(.top,14)
+        }
         ScrollView {
             VStack(alignment:.leading,spacing:10) {
-                Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.subheadline.bold()).foregroundStyle(.secondary)
-                Text(4..<12 ~= hour ? "Good morning" : 12..<18 ~= hour ? "Good afternoon" : "Good evening").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader).padding(.bottom,4)
                 if let check = store.data.alarms.compactMap(\.checkAt).filter({ $0 > Date() }).min() {
                     HStack(spacing:12) {
-                        Image(systemName:"bell.badge.fill").font(.title3).foregroundStyle(Color.sky)
+                        Drawing("part-phone",44)
                         VStack(alignment:.leading,spacing:2) {
                             Text("Wake Up Check in \(check,style:.timer)").font(.subheadline.weight(.semibold)).monospacedDigit()
                             Text("Confirm in time or the alarm rings again.").font(.footnote).foregroundStyle(.secondary)
@@ -99,14 +104,15 @@ struct TodayView: View {
                 FeelingCard(now:now) { page = .feelings }
                 Grid(horizontalSpacing:10,verticalSpacing:10) {
                     GridRow {
-                        tile("Wake-up score","gauge.with.dots.needle.67percent",.mint,morning.wake.map { "\($0.points)" } ?? "–",WakeGrade(morning.wake?.points ?? 0).name) { page = .score }
-                        tile("Last night","bed.double.fill",.indigo,morning.inBed.map { span($0) } ?? "–",night(morning)) { tab = 3 }
+                        tile("Wake-up score","feeling-"+(["foggy","drowsy","clear","bright"][grade(morning)]),morning.wake.map { "\($0.points)" } ?? "–",WakeGrade(morning.wake?.points ?? 0).name) { page = .score }
+                        tile("Last night","step-bed",morning.inBed.map { span($0) } ?? "–",night(morning)) { tab = 3 }
                     }
                     GridRow { nextAlarm.gridCellColumns(2) }
                 }
                 QuoteCard(now:now) { page = .lines }
             }.padding(.horizontal,16).padding(.vertical,12)
-        }.background(LinearGradient(colors:[Color.indigo.opacity(0.38),.night],startPoint:.top,endPoint:.center))
+        }
+        }.background(Color.night)
         .sheet(item:$page) { page in
             switch page {
             case .feelings: FeelingHistory(now:now)
@@ -127,21 +133,25 @@ struct TodayView: View {
         guard morning.inBed != nil else { return "No session" }
         return morning.settling.map { "In bed, settled in \(span(minutes:$0))" } ?? "In bed"
     }
-    private func tile(_ title: String,_ symbol: String,_ color: Color,_ value: String,_ note: String,action: @escaping ()->Void) -> some View {
+    private func tile(_ title: String,_ picture: String,_ value: String,_ note: String,action: @escaping ()->Void) -> some View {
         Button(action:action) {
             VStack(alignment:.leading,spacing:6) {
-                Image(systemName:symbol).font(.title3).foregroundStyle(color).frame(height:26)
+                Drawing(picture,54)
                 Text(value).font(.system(size:30,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.6)
                 Text(title).font(.subheadline.weight(.semibold))
                 Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
             }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle()).card()
         }.buttonStyle(.plain)
     }
+    private func grade(_ morning: MorningSummary) -> Int {
+        switch WakeGrade(morning.wake?.points ?? 0) { case .none: return 1; case .rough: return 0; case .steady: return 2; case .bright: return 3 }
+    }
     private var nextAlarm: some View {
         Button { tab = 0 } label: {
             HStack(spacing:14) {
-                Image(systemName:"alarm.fill").font(.title3).foregroundStyle(Color.dawn)
-                if let due = store.data.alarms.filter({ $0.rule.enabled }).map(\.due).min() {
+                if let next = store.data.alarms.filter({ $0.rule.enabled }).min(by:{ $0.due < $1.due }) {
+                    let due = next.due
+                    AlarmThumb(rule:next.rule,stamp:next.id,width:48,height:48)
                     VStack(alignment:.leading,spacing:2) {
                         Text("Next alarm").font(.subheadline.weight(.semibold))
                         Text(day(due)).font(.caption).foregroundStyle(.secondary)
@@ -149,6 +159,7 @@ struct TodayView: View {
                     Spacer()
                     ClockText(date:due,size:30)
                 } else {
+                    Drawing("part-sun",48)
                     Text("No alarm set").font(.subheadline.weight(.semibold))
                     Spacer()
                     Text("Set alarm").font(.subheadline.weight(.semibold)).foregroundStyle(Color.dawn)
@@ -175,17 +186,17 @@ struct FeelingCard: View {
                 Spacer()
                 Button("History",action:history).font(.footnote.weight(.semibold)).tint(.secondary)
             }
-            HStack(spacing:4) { ForEach(Feeling.allCases,id:\.self) { choice($0,on:today == $0,log) } }.sensoryFeedback(.selection,trigger:today)
+            HStack(spacing:4) { ForEach(Feeling.allCases,id:\.self) { choice($0,on:today == $0,today,log) } }.sensoryFeedback(.selection,trigger:today)
         }.card()
     }
-    private func choice(_ feeling: Feeling,on: Bool,_ log: FeelingLog) -> some View {
+    private func choice(_ feeling: Feeling,on: Bool,_ today: Feeling?,_ log: FeelingLog) -> some View {
         Button {
             var next = log; next.set(on ? nil : feeling,on:now); stored = next.data
         } label: {
             VStack(spacing:6) {
-                Image(systemName:feeling.symbol).symbolRenderingMode(.multicolor).font(.title2).frame(height:28)
-                Text(feeling.name).font(.caption2.weight(on ? .bold : .medium)).foregroundStyle(on ? Color.white : Color.secondary).lineLimit(1).minimumScaleFactor(0.8)
-            }.frame(maxWidth:.infinity,minHeight:62).background(on ? Color.dawn.opacity(0.35) : .clear,in:RoundedRectangle(cornerRadius:13,style:.continuous)).contentShape(Rectangle())
+                Drawing(feeling.picture).frame(height:46).scaleEffect(on ? 1.12 : 1).opacity(today == nil || on ? 1 : 0.55)
+                Text(feeling.name).font(.caption2.weight(on ? .bold : .medium)).foregroundStyle(on ? Color.primary : Color.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }.frame(maxWidth:.infinity,minHeight:76).background(on ? Color.dawn.opacity(0.2) : .clear,in:RoundedRectangle(cornerRadius:13,style:.continuous)).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(feeling.name).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -210,7 +221,7 @@ struct FeelingHistory: View {
                     }
                     grid(log).card()
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:92),alignment:.leading)],alignment:.leading,spacing:8) {
-                        ForEach(Feeling.allCases,id:\.self) { Label($0.name,systemImage:$0.symbol).symbolRenderingMode(.multicolor) }
+                        ForEach(Feeling.allCases,id:\.self) { feeling in HStack(spacing:6) { Drawing(feeling.picture,24); Text(feeling.name) } }
                     }.font(.caption).foregroundStyle(.secondary).padding(.horizontal,4)
                 }.padding(16)
             }.background(Color.night).navigationTitle("How you felt").navigationBarTitleDisplayMode(.inline)
@@ -237,8 +248,8 @@ struct FeelingHistory: View {
     private func cell(_ entry: FeelingLog.Entry) -> some View {
         VStack(spacing:4) {
             Group {
-                if let feeling = entry.feeling { Image(systemName:feeling.symbol).symbolRenderingMode(.multicolor) }
-                else { Circle().fill(.white.opacity(entry.day > now ? 0.03 : 0.1)).frame(width:7,height:7) }
+                if let feeling = entry.feeling { Drawing(feeling.picture,28) }
+                else { Circle().fill(Color.primary.opacity(entry.day > now ? 0.04 : 0.12)).frame(width:7,height:7) }
             }.frame(height:22)
             Text(entry.day.formatted(.dateTime.day())).font(.caption2).monospacedDigit().foregroundStyle(Calendar.current.isDate(entry.day,inSameDayAs:now) ? Color.dawn : Color.secondary)
         }.frame(maxWidth:.infinity,minHeight:44).accessibilityElement(children:.ignore)
@@ -263,7 +274,7 @@ struct FeelingHistory: View {
             .chartXAxis { AxisMarks(values:(0...7).map { calendar.date(byAdding:.day,value:$0,to:start) ?? end }) { _ in AxisValueLabel(format:.dateTime.weekday(.narrow),centered:true) } }
             .chartYAxis {
                 AxisMarks(values:Feeling.allCases.map(\.rawValue)) { value in
-                    AxisGridLine().foregroundStyle(.white.opacity(0.08))
+                    AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))
                     AxisValueLabel { if let raw = value.as(Int.self), let feeling = Feeling(rawValue:raw) { Text(feeling.name) } }
                 }
             }
@@ -287,18 +298,20 @@ struct ScorePage: View {
                 VStack(alignment:.leading,spacing:10) {
                     if let wake = morning.wake, let day = morning.day { result(wake,day) } else {
                         VStack(spacing:8) {
-                            Image(systemName:"gauge.with.dots.needle.67percent").font(.system(size:44)).foregroundStyle(.mint)
+                            Scenery("noReport",height:150)
                             Text("No score today").font(.headline)
                             Text("Finish an alarm set between 5:00 and 11:59 to get one.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         }.frame(maxWidth:.infinity).padding(.vertical,16)
                     }
-                    SectionTitle("How it is counted")
-                    VStack(alignment:.leading,spacing:16) { ForEach(WakeScore.Part.allCases,id:\.self) { row($0) } }.card()
-                    VStack(alignment:.leading,spacing:8) {
-                        Text("80 and up is bright, 50 to 79 is steady, below 50 is a rough start.")
-                        Text("Morning energy takes 60% from this score and 40% from last night, plus 5 points for finishing a mission. Seven to nine hours of sleep and settling within 20 minutes count in full. Without a sleep session only this score counts.")
-                        Text("Sleep is estimated as time in bed after settling. The score is a personal guide and says nothing about health. It is worked out on this iPhone.")
-                    }.font(.footnote).foregroundStyle(.secondary).padding(.horizontal,4).padding(.top,4)
+                    HStack(spacing:0) {
+                        SectionTitle("How it is counted")
+                        Info("Wake-up score","80 and up is bright, 50 to 79 is steady, below 50 is a rough start. It is a personal guide and says nothing about health. It is worked out on this iPhone.").padding(.top,10)
+                    }
+                    VStack(alignment:.leading,spacing:14) { ForEach(WakeScore.Part.allCases,id:\.self) { row($0) } }.card()
+                    HStack(spacing:0) {
+                        SectionTitle("Morning energy")
+                        Info("Morning energy","60% comes from this score and 40% from last night, plus 5 points for finishing a mission. Seven to nine hours of sleep and settling within 20 minutes count in full. Sleep is estimated as time in bed after settling. Without a sleep session only this score counts.").padding(.top,10)
+                    }
                 }.padding(.horizontal,16).padding(.bottom,24)
             }.background(Color.night).navigationTitle("Wake-up score").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Close") { dismiss() } }
@@ -307,6 +320,7 @@ struct ScorePage: View {
     @ViewBuilder private func result(_ wake: WakeScore,_ day: ScoredMorning) -> some View {
         let grade = WakeGrade(wake.points)
         VStack(spacing:2) {
+            Drawing("feeling-"+(grade == .bright ? "bright" : grade == .steady ? "clear" : "foggy"),96)
             Text("\(wake.points)").font(.system(size:72,weight:.bold,design:.rounded)).monospacedDigit()
             Text(grade.name).font(.headline).foregroundStyle(grade.color)
             Text("\(clock(day.first)) – \(clock(day.last))").font(.subheadline).foregroundStyle(.secondary)
@@ -329,11 +343,11 @@ struct ScorePage: View {
         VStack(alignment:.leading,spacing:6) {
             HStack {
                 Text(text(part).name).font(.subheadline.weight(.semibold))
+                Info(text(part).name,text(part).rule)
                 Spacer()
                 Text(morning.wake.map { "\(Int(($0[part]*part.weight).rounded())) of \(Int(part.weight))" } ?? "\(Int(part.weight)) points").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             }
             if let wake = morning.wake { ProgressView(value:min(1,max(0,wake[part]))).tint(.quiet).accessibilityHidden(true) }
-            Text(text(part).rule).font(.footnote).foregroundStyle(.secondary)
-        }.accessibilityElement(children:.combine)
+        }
     }
 }

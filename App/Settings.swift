@@ -38,6 +38,7 @@ struct SettingsPage: View {
     @AppStorage("weatherNote") private var weatherNote = false
     @ObservedObject private var weather = WeatherModel.shared
     @Environment(\.scenePhase) private var phase
+    @AppStorage(Look.key) private var look = Look.system
     @State private var notifications = true
     private var eveningTime: Binding<Date> {
         Binding { Calendar.current.date(bySettingHour:eveningMinutes/60,minute:eveningMinutes%60,second:0,of:Date()) ?? Date() } set: {
@@ -48,38 +49,40 @@ struct SettingsPage: View {
         NavigationStack {
             List {
                 Section {
-                    Toggle("Always use the iPhone speaker",isOn:$speaker)
-                    Toggle("Hold the volume while ringing",isOn:$keepVolume)
-                } header: { Text("Sound") } footer: { Text("Alarms ring from the speaker even with headphones connected. If the volume is turned down while an alarm rings in Daybreak, it goes back up.") }.listRowBackground(Color.panel)
+                    Picker(selection:$look) { ForEach(Look.allCases,id:\.self) { Text($0.name).tag($0) } } label: { RowLabel("Look","circle.lefthalf.filled",.indigo) }
+                } header: { InfoHeader("Appearance","Sleep and ringing alarms stay dark, so they do not dazzle you.") }.listRowBackground(Color.panel)
                 Section {
-                    Toggle("Silence during missions",isOn:$hush)
-                    Picker("Ring again when idle for",selection:$limit) { ForEach(Attention.limits,id:\.self) { Text("\($0) seconds").tag($0) } }
-                } header: { Text("Missions") } footer: { Text("The alarm goes quiet while you work on a mission. If you stop, it rings again.") }.listRowBackground(Color.panel)
-                Section("Alarm list") {
-                    Picker("Order",selection:$byEnabled) { Text("By time").tag(false); Text("Active first").tag(true) }
-                }.listRowBackground(Color.panel)
+                    Toggle(isOn:$speaker) { RowLabel("Always use the speaker","speaker.wave.3.fill",.pink) }
+                    Toggle(isOn:$keepVolume) { RowLabel("Hold the volume","lock.fill",.pink) }
+                } header: { InfoHeader("Sound","Alarms ring from the iPhone speaker even with headphones connected. If the volume is turned down while an alarm rings in Daybreak, it goes back up.") }.listRowBackground(Color.panel)
                 Section {
-                    Toggle("Remind me to set an alarm",isOn:$evening).onChange(of:evening) { _,on in Task { await askThenPlan(on) } }
+                    Toggle(isOn:$hush) { RowLabel("Silence during missions","speaker.slash.fill",.orange) }
+                    Picker(selection:$limit) { ForEach(Attention.limits,id:\.self) { Text("\($0) seconds").tag($0) } } label: { RowLabel("Ring again after","hourglass",.orange) }
+                } header: { InfoHeader("Missions","The alarm goes quiet while you work on a mission. If you do nothing for this long, it rings again.") }.listRowBackground(Color.panel)
+                Section {
+                    Picker(selection:$byEnabled) { Text("By time").tag(false); Text("Active first").tag(true) } label: { RowLabel("Order","list.number",.blue) }
+                } header: { Text("Alarm list").textCase(nil) }.listRowBackground(Color.panel)
+                Section {
+                    Toggle(isOn:$evening) { RowLabel("Remind me to set an alarm","moon.fill",.purple) }.onChange(of:evening) { _,on in Task { await askThenPlan(on) } }
                     if evening { DatePicker("At",selection:eveningTime,displayedComponents:.hourAndMinute) }
                     if !notifications { Link("Allow notifications in Settings",destination:URL(string:UIApplication.openSettingsURLString)!) }
-                } header: { Text("Evening") } footer: { Text("Only on evenings when no alarm is on for the next 24 hours.") }.listRowBackground(Color.panel)
-                Section {
-                    Toggle("Weather after getting up",isOn:$weatherNote).disabled(weather.cache == nil).onChange(of:weatherNote) { _,on in
+                    Toggle(isOn:$weatherNote) { RowLabel("Weather after getting up","cloud.sun.fill",.cyan) }.disabled(weather.cache == nil).onChange(of:weatherNote) { _,on in
                         Task { if on { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound]) }; weather.writeNote() }
                     }
-                } header: { Text("Morning") } footer: { Text(weather.cache == nil ? "Add weather on the Today page first. It is off until you choose a place." : "One notification 15 minutes after your first alarm of the day.") }.listRowBackground(Color.panel)
+                } header: { InfoHeader("Notifications","The reminder comes only on evenings when no alarm is on for the next 24 hours. The weather comes 15 minutes after your first alarm of the day. " + (weather.cache == nil ? "Add weather on the Today page first." : "")) }.listRowBackground(Color.panel)
                 Section {
-                    NavigationLink("Get the most reliable alarm") { ReliabilityTips() }
-                    Toggle("Stay ready in the background",isOn:$keepAlive)
+                    NavigationLink { ReliabilityTips() } label: { RowLabel("Get the most reliable alarm","checkmark.shield.fill",.green) }
+                    Toggle(isOn:$keepAlive) { RowLabel("Stay ready in the background","bolt.fill",.green) }
                     Stepper("Repeat system alerts every \(retry) s",value:$retry,in:30...300,step:30)
                     LabeledContent("Registered signals",value:String(store.registered.count)).accessibilityElement(children:.combine).accessibilityIdentifier("registered")
                     LabeledContent("Unmatched signals",value:String(store.strays)).accessibilityElement(children:.combine).accessibilityIdentifier("strays")
                     Button("Verify and retry schedules",systemImage:"arrow.clockwise"){Task{await store.repair()}}.disabled(store.busy)
-                } header: { Text("Alarm delivery") } footer: { Text("Staying ready plays silence when an alarm is due within 12 hours, so Daybreak can keep ringing after a system alert is stopped. It uses some battery and pauses below 15% unless charging. A new repeat interval applies to new alarms.") }.listRowBackground(Color.panel)
-                Section("Privacy") {
-                    Text("History, photos and recordings stay in this app’s local storage. No sign-in is required.")
+                } header: { InfoHeader("Alarm delivery","Staying ready plays silence when an alarm is due within 12 hours, so Daybreak can keep ringing after a system alert is stopped. It uses some battery and pauses below 15% unless charging. A new repeat interval applies to new alarms.") }.listRowBackground(Color.panel)
+                Section {
+                    RowLabel("Everything stays on this iPhone","hand.raised.fill",.blue)
+                    NavigationLink { SoundCredits() } label: { RowLabel("Where the sounds come from","music.note",.pink) }
                     LabeledContent("Daybreak",value:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "–")
-                }.listRowBackground(Color.panel)
+                } header: { Text("About").textCase(nil) }.listRowBackground(Color.panel)
             }.navigationTitle("Settings").scrollContentBackground(.hidden).background(Color.night)
             .task(id:phase) { await check() }
         }
@@ -90,6 +93,41 @@ struct SettingsPage: View {
         EveningReminder.plan()
     }
     private func check() async { notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus != .denied || !evening }
+}
+
+/// A setting with a coloured picture in front, in the way of the iPhone's own settings.
+struct RowLabel: View {
+    let text: String, symbol: String, color: Color
+    init(_ text: String,_ symbol: String,_ color: Color) { self.text = text; self.symbol = symbol; self.color = color }
+    var body: some View {
+        HStack(spacing:12) {
+            Image(systemName:symbol).font(.system(size:15,weight:.semibold)).foregroundStyle(.white).frame(width:30,height:30).background(color.gradient,in:RoundedRectangle(cornerRadius:8,style:.continuous)).accessibilityHidden(true)
+            Text(text)
+        }
+    }
+}
+
+/// The same list as in SOUNDS.md. No credit is required, but the people behind the recordings deserve one.
+private struct SoundCredits: View {
+    private let list: [(String,String,String)] = [
+        ("Surf","Waves","SamsterBirdies"),("Rain","Rain","brianbaltar"),("Roof","Rain on a roof","TRP"),("Thunder","Thunder","Vrymaa"),("Stream","Stream","TRP"),("Breeze","Breeze","Danjocross"),
+        ("Crickets","Crickets","ES335-001, TRP"),("Fire","Campfire","FunWithSound, HECKFRICKER"),("Purr","Purring cat","Minscer"),("Fan","Fan","FansAreCoolAndRelaxing16"),("Cabin","Plane cabin","Kinoton"),
+        ("Bowl","Singing bowl","s-light"),("Piano","Piano and prelude (J. S. Bach)","Kimiko Ishizaka, Open Goldberg Variations and Open Well-Tempered Clavier"),
+        ("Classic","Bell and old clock","craigsmith, gecop"),("Gentle","Birds and wind chimes","billox30, jmr_online, Cigaro30"),("Loud","Rooster","ToJohnPaul, pooky1"),
+        ("Upbeat","Harp, chimes, glow, marimba, march, stroll","Composed for Daybreak, with instruments of the VSCO 2 Community Edition")
+    ]
+    var body: some View {
+        List {
+            Section {
+                ForEach(list,id:\.0) { picture,name,author in
+                    HStack(spacing:14) {
+                        Drawing("sound-"+picture,46)
+                        VStack(alignment:.leading,spacing:2) { Text(name).font(.headline); Text(author).font(.subheadline).foregroundStyle(.secondary) }
+                    }.accessibilityElement(children:.combine)
+                }
+            } footer: { Text("These recordings are in the public domain (CC0), most of them shared on freesound.org. All other sounds and all pictures were made for Daybreak.") }.listRowBackground(Color.panel)
+        }.navigationTitle("Sounds").navigationBarTitleDisplayMode(.inline).scrollContentBackground(.hidden).background(Color.night)
+    }
 }
 
 private struct ReliabilityTips: View {
@@ -104,7 +142,7 @@ private struct ReliabilityTips: View {
         List {
             Section { ForEach(tips,id:\.1) { icon,title,text in
                 HStack(alignment:.top,spacing:14) {
-                    Image(systemName:icon).foregroundStyle(Color.dawn).frame(width:26)
+                    Image(systemName:icon).font(.title2).foregroundStyle(Color.dawn).frame(width:44,height:44).background(Color.dawn.opacity(0.12),in:RoundedRectangle(cornerRadius:12,style:.continuous))
                     VStack(alignment:.leading,spacing:3) { Text(title).font(.headline); Text(text).font(.subheadline).foregroundStyle(.secondary) }
                 }.padding(.vertical,4)
             } }.listRowBackground(Color.panel)

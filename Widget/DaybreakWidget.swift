@@ -7,6 +7,12 @@ private extension Color {
     static let dawn = Color(red:252.0/255,green:49.0/255,blue:76.0/255)
     static let night = Color(red:24.0/255,green:24.0/255,blue:27.0/255)
 }
+/// One of the app's scenes, darkened so that white text stays readable.
+private struct Scene: View {
+    let name: String
+    var shade = 0.35
+    var body: some View { Image("widget-"+name).resizable().scaledToFill().overlay(LinearGradient(colors:[.black.opacity(shade),.black.opacity(shade*0.7),.black.opacity(shade*1.5)],startPoint:.top,endPoint:.bottom)) }
+}
 struct Entry: TimelineEntry {
     var date = Date()
     var next: Date?
@@ -32,12 +38,15 @@ struct NextWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind:"Next",provider:Provider()) { entry in
             VStack(alignment:.leading) {
-                Label("Daybreak",systemImage:"sunrise.fill").foregroundStyle(.orange).font(.headline)
-                if let next = entry.next {Text(next,style:.time).font(.title2.bold())}
-                else {Text(entry.shared ? "No upcoming alarm" : "Open alarms").font(.caption)}
+                Label("Next alarm",systemImage:"alarm.fill").font(.caption.weight(.semibold))
+                if let next = entry.next {
+                    Text(next,style:.time).font(.system(.title,design:.rounded).bold()).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(Schedule.day(next,from:entry.date)).font(.caption)
+                } else { Text(entry.shared ? "No alarm" : "Open alarms").font(.title3.bold()) }
                 Spacer()
-                Link("Quick alarm",destination:URL(string:"daybreak://quick")!)
-            }.widgetURL(URL(string:"daybreak://quick")).containerBackground(.black,for:.widget)
+                Link(destination:URL(string:"daybreak://quick")!) { Text("Quick alarm").font(.caption.weight(.semibold)).frame(maxWidth:.infinity).padding(.vertical,6).background(.black.opacity(0.35),in:Capsule()) }
+            }.frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white).shadow(color:.black.opacity(0.3),radius:3)
+            .widgetURL(URL(string:"daybreak://quick")).containerBackground(for:.widget) { Scene(name:"hills") }
         }.configurationDisplayName("Next alarm").supportedFamilies([.systemSmall,.systemMedium])
     }
 }
@@ -59,12 +68,12 @@ struct QuickWidget: Widget {
                         ForEach(row,id:\.self) { minutes in
                             Link(destination:URL(string:"daybreak://quick?minutes=\(minutes)")!) {
                                 Text(minutes < 60 ? "+\(minutes)m" : "+\(minutes/60)h").font(.headline.monospacedDigit()).foregroundStyle(.white)
-                                    .frame(maxWidth:.infinity,maxHeight:.infinity).background(.white.opacity(0.12),in:Capsule())
+                                    .frame(maxWidth:.infinity,maxHeight:.infinity).background(.black.opacity(0.34),in:Capsule())
                             }.accessibilityLabel(minutes < 60 ? "Alarm in \(minutes) minutes" : minutes == 60 ? "Alarm in 1 hour" : "Alarm in \(minutes/60) hours")
                         }
                     }
                 }
-            }.widgetURL(URL(string:"daybreak://quick")).containerBackground(Color.night,for:.widget)
+            }.widgetURL(URL(string:"daybreak://quick")).containerBackground(for:.widget) { Scene(name:"ocean") }
         }.configurationDisplayName("Quick alarm").description("Set an alarm a few minutes or hours from now.").supportedFamilies([.systemMedium])
     }
 }
@@ -87,7 +96,7 @@ struct SleepWidget: Widget {
                 Text("Track sleep").font(.caption.weight(.semibold)).frame(maxWidth:.infinity).padding(.vertical,6).background(.white.opacity(0.14),in:Capsule())
             }.frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white)
             .widgetURL(URL(string:"daybreak://sleep"))
-            .containerBackground(LinearGradient(colors:[.indigo.opacity(0.7),.night],startPoint:.top,endPoint:.bottom),for:.widget)
+            .containerBackground(for:.widget) { Scene(name:"night") }
         }.configurationDisplayName("Sleep").description("Your next alarm and a way into sleep tracking.").supportedFamilies([.systemSmall])
     }
 }

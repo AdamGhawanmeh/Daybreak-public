@@ -115,7 +115,7 @@ struct SavedLinesPage: View {
                     }.listRowBackground(Color.panel)
                 }.onDelete { set in stored = SavedLines.write(saved.enumerated().filter { !set.contains($0.offset) }.map(\.element)) }
             }.scrollContentBackground(.hidden).background(Color.night)
-            .overlay { if saved.isEmpty { ContentUnavailableView("No saved lines",systemImage:"bookmark",description:Text("Bookmark a line on Today to keep it here.")) } }
+            .overlay { if saved.isEmpty { ContentUnavailableView { VStack { Scenery("noLines"); Text("No saved lines") } } description: { Text("Bookmark a line on Today.") } } }
             .navigationTitle("Saved lines").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Close") { dismiss() } }
         }

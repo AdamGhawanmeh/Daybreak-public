@@ -20,43 +20,47 @@ struct Challenge: View {
     var body: some View {
         ZStack {
             Color.night.ignoresSafeArea()
-            AlarmBackground(id:a.rule.id)
+            AlarmBackground(id:a.rule.id,scene:a.rule.scene,dim:phase == .mission)
             switch phase {
             case .checking,.scheduled: check.transition(.opacity)
             case .ringing: ringing.transition(still ? .opacity : .asymmetric(insertion:.opacity,removal:.move(edge:.leading).combined(with:.opacity)))
             case .mission: mission.transition(still ? .opacity : .asymmetric(insertion:.move(edge:.trailing).combined(with:.opacity),removal:.opacity))
             }
         }
+        .environment(\.colorScheme,.dark).foregroundStyle(.white)
         .animation(.smooth(duration:0.35),value:phase)
         .disabled(store.busy)
         .sheet(isPresented:$escape) { Escape(a:a) }
     }
     private var check: some View {
-        VStack(spacing:16) {
+        VStack(spacing:14) {
+            Scenery("awake",height:130)
             Label("Wake Up Check",systemImage:"bell.fill").font(.headline)
             Text("\(max(0,Int(ceil(a.due.timeIntervalSince(now)))))").font(.system(size:80,weight:.bold,design:.rounded)).monospacedDigit().contentTransition(.numericText(countsDown:true))
-            Text("Confirm you’re awake before the next alarm.").multilineTextAlignment(.center)
+            Text("Are you awake?").multilineTextAlignment(.center)
             Button("Yes, I’m up!") { Task { await store.finish(a) } }.buttonStyle(Primary())
         }.padding(20).foregroundStyle(.black).background(.white,in:RoundedRectangle(cornerRadius:22,style:.continuous)).padding(24)
         .animation(.snappy,value:now)
     }
     private var ringing: some View {
         VStack(spacing:0) {
-            Spacer()
-            Image(systemName:"alarm.waves.left.and.right.fill").font(.system(size:52)).foregroundStyle(Color.dawn)
-                .symbolEffect(.pulse,options:.repeating,isActive:!still).accessibilityHidden(true)
-            ClockText(date:now,size:84).padding(.top,20)
-            Text(a.rule.label).font(.title3.weight(.semibold)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top,2)
+            Image(systemName:"alarm.waves.left.and.right.fill").font(.system(size:34))
+                .symbolEffect(.pulse,options:.repeating,isActive:!still).accessibilityHidden(true).padding(.top,54)
+            ClockText(date:now,size:88).padding(.top,10)
+            Text(a.rule.label).font(.title3.weight(.semibold)).multilineTextAlignment(.center).padding(.top,2)
             if !a.rule.goal.isEmpty { Text(a.rule.goal).font(.title2.bold()).multilineTextAlignment(.center).padding(.top,14) }
+            Spacer()
             if a.mission != .none {
-                HStack(spacing:8) {
-                    ForEach(Array(a.rule.missions.enumerated()),id:\.offset) { _,m in
-                        Label(m.name,systemImage:m.symbol).font(.footnote.weight(.semibold)).padding(.horizontal,12).frame(height:34)
-                            .background(m.color.opacity(0.18),in:Capsule()).foregroundStyle(m.color)
+                HStack(spacing:14) {
+                    ForEach(Array(a.rule.missions.enumerated()),id:\.offset) { i,m in
+                        VStack(spacing:6) {
+                            Image(m.picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:14,style:.continuous)).frame(maxWidth:a.rule.missions.count == 1 ? 168 : 108).accessibilityHidden(true)
+                                .overlay(alignment:.topTrailing) { if i < a.stage { Image(systemName:"checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white,Color.leaf).font(.title3).padding(5) } }
+                            Text(m.name).font(.footnote.weight(.semibold))
+                        }
                     }
-                }.lineLimit(1).minimumScaleFactor(0.6).padding(.top,22)
+                }.lineLimit(1).minimumScaleFactor(0.6).padding(.bottom,22)
             }
-            Spacer(); Spacer()
             VStack(spacing:10) {
                 if a.mission == .none {
                     Button(preview ? "Close" : a.rule.habit == nil ? "Dismiss" : "Start now") { if preview { dismiss() } else { Task { await store.finish(a) } } }.buttonStyle(Primary())
@@ -66,7 +70,7 @@ struct Challenge: View {
                 }
                 snooze
             }
-        }.padding(.horizontal,24).padding(.bottom,16)
+        }.shadow(color:.black.opacity(0.35),radius:7,y:1).padding(.horizontal,24).padding(.bottom,16)
     }
     private var mission: some View {
         VStack(spacing:14) {

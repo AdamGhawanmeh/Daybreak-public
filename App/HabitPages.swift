@@ -52,7 +52,7 @@ private struct WeekDots: View {
             ForEach(0..<7,id:\.self) { n in
                 let day = calendar.date(byAdding:.day,value:n,to:start) ?? start
                 VStack(spacing:5) {
-                    Text(day.formatted(.dateTime.weekday(.narrow))).font(.caption2.weight(.semibold)).foregroundStyle(calendar.isDate(day,inSameDayAs:now) ? .white : .secondary)
+                    Text(day.formatted(.dateTime.weekday(.narrow))).font(.caption2.weight(.semibold)).foregroundStyle(calendar.isDate(day,inSameDayAs:now) ? Color.primary : .secondary)
                     DayMark(state:.state(of:habit,on:day,entries:entries,now:now)).frame(width:24,height:24)
                 }.frame(maxWidth:.infinity)
             }
@@ -65,8 +65,8 @@ struct DayMark: View {
         switch state {
         case .done: Image(systemName:"checkmark.circle.fill").resizable().foregroundStyle(.mint).accessibilityLabel("Done")
         case .missed: Image(systemName:"xmark.circle").resizable().foregroundStyle(.secondary).accessibilityLabel("Missed")
-        case .pending: Circle().strokeBorder(.white.opacity(0.35),lineWidth:1.5).accessibilityLabel("Planned")
-        case .off: Circle().fill(.white.opacity(0.12)).frame(width:6,height:6).accessibilityLabel("Day off")
+        case .pending: Circle().strokeBorder(Color.primary.opacity(0.35),lineWidth:1.5).accessibilityLabel("Planned")
+        case .off: Circle().fill(Color.primary.opacity(0.14)).frame(width:6,height:6).accessibilityLabel("Day off")
         }
     }
 }
@@ -78,7 +78,7 @@ struct HabitCard: View {
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack(spacing:12) {
-                Text(habit.emoji).font(.system(size:28))
+                HabitPicture(emoji:habit.emoji,size:46)
                 VStack(alignment:.leading,spacing:2) {
                     Text(habit.title).font(.headline)
                     Text(habit.timesText).font(.footnote.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
@@ -87,7 +87,7 @@ struct HabitCard: View {
                 Image(systemName:"chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
             }
             WeekDots(habit:habit,entries:store.data.habitEntries ?? [],now:now)
-        }.foregroundStyle(.white).card().contentShape(Rectangle())
+        }.foregroundStyle(Color.primary).card().contentShape(Rectangle())
     }
 }
 
@@ -114,19 +114,18 @@ struct HabitEditor: View {
         ScrollView {
             LazyVGrid(columns:[GridItem(.flexible(),spacing:10),GridItem(.flexible())],spacing:10) {
                 ForEach(Habit.ideas) { idea in
-                    tile(idea.emoji,idea.title,idea.goal) { habit = idea; habit.id = UUID(); habit.created = Date() }
+                    tile(idea.emoji,idea.title) { habit = idea; habit.id = UUID(); habit.created = Date() }
                 }
             }
-            tile("✨","Something else","Your own habit") {}.padding(.top,10)
+            tile("✨","Your own habit") {}.padding(.top,10)
         }.contentMargins(16)
     }
-    private func tile(_ emoji: String,_ title: String,_ goal: String, use: @escaping ()->Void) -> some View {
+    private func tile(_ emoji: String,_ title: String, use: @escaping ()->Void) -> some View {
         Button { use(); withAnimation(.snappy) { chosen = true } } label: {
-            VStack(alignment:.leading,spacing:8) {
-                Text(emoji).font(.largeTitle)
-                Text(title).font(.headline)
-                Text(goal).font(.footnote).foregroundStyle(.secondary)
-            }.frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white).card()
+            VStack(spacing:6) {
+                HabitPicture(emoji:emoji,size:92)
+                Text(title).font(.headline).multilineTextAlignment(.center)
+            }.frame(maxWidth:.infinity).foregroundStyle(Color.primary).card(12)
         }.buttonStyle(.plain)
     }
     private var form: some View {
@@ -143,7 +142,7 @@ struct HabitEditor: View {
                     ForEach(0..<7,id:\.self) { offset in
                         let d = (Calendar.current.firstWeekday - 1 + offset) % 7 + 1, on = habit.weekdays.contains(d)
                         Button { if on { if habit.weekdays.count > 1 { habit.weekdays.remove(d) } } else { habit.weekdays.insert(d) } } label: {
-                            Text(Calendar.current.veryShortWeekdaySymbols[d-1]).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:36).background(on ? Color.dawn : .clear,in:Circle())
+                            Text(Calendar.current.veryShortWeekdaySymbols[d-1]).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:36).foregroundStyle(on ? Color.white : .primary).background(on ? Color.dawn : .clear,in:Circle())
                         }.buttonStyle(.plain).accessibilityLabel(Calendar.current.weekdaySymbols[d-1]).accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
@@ -162,7 +161,7 @@ struct HabitEditor: View {
                     Text("None").tag(Mission.none)
                     ForEach(Habit.missions,id:\.self) { Text($0.name).tag($0) }
                 }
-            } footer: { Text("With a mission the alarm rings until it is solved. The habit starts afterwards.") }
+            } header: { InfoHeader("Wake-up","With a mission the alarm rings until it is solved. The habit starts afterwards.") }
         }.scrollContentBackground(.hidden)
         .safeAreaInset(edge:.bottom) {
             Button("Save") {
@@ -191,7 +190,7 @@ struct HabitDetail: View {
         let entries = store.data.habitEntries ?? [], now = Date(), totals = HabitDay.totals(habit,entries:entries,now:now)
         return ScrollView {
             VStack(spacing:14) {
-                Text(habit.emoji).font(.system(size:60))
+                HabitPicture(emoji:habit.emoji,size:124)
                 Text(habit.goal.isEmpty ? habit.timesText : "\(habit.goal) · \(habit.timesText)").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 HStack(spacing:10) { fact(String(totals.done),"times done"); fact(String(totals.days),totals.days == 1 ? "day since the start" : "days since the start") }
                 if let open = entries.first(where:{ $0.habit == id && $0.state == .started && Calendar.current.isDateInToday($0.scheduled) }) {
@@ -248,13 +247,13 @@ struct HabitProgress: View {
         VStack(spacing:18) {
             Spacer()
             if done {
-                Image(systemName:"checkmark.seal.fill").font(.system(size:96)).foregroundStyle(.mint).symbolEffect(.bounce,value:done)
+                Scenery("awake",height:240)
                 Text(everything ? "All habits done today" : "Done").font(.title.bold())
             } else if count > 0 {
                 Text(String(count)).font(.system(size:140,weight:.bold,design:.rounded)).contentTransition(.numericText(countsDown:true)).foregroundStyle(Color.dawn)
                 Text("Get ready").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
             } else {
-                Text(habit?.emoji ?? "✨").font(.system(size:92))
+                HabitPicture(emoji:habit?.emoji ?? "✨",size:190)
                 Text(habit?.title ?? "Habit").font(.title.bold())
                 if let goal = habit?.goal, !goal.isEmpty { Text(goal).font(.title3).foregroundStyle(.secondary) }
             }

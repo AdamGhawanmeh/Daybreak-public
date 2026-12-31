@@ -13,7 +13,6 @@ import UserNotifications
         WindowGroup {
             Dashboard().environmentObject(store)
                 .tint(.dawn)
-                .preferredColorScheme(.dark)
                 .task {
                     Conductor.shared.start()
                     #if targetEnvironment(simulator)
@@ -45,7 +44,12 @@ struct Dashboard: View {
     @State private var route: Route?
     @State private var tab = 0
     @State private var finished = false
+    /// A screen for the screenshots of the simulator checks.
+    @State private var sample = false
     @State private var welcoming = Onboarding.isDue
+    @AppStorage(Look.key) private var look = Look.system
+    /// Sleep and ringing stay dark, whatever was chosen.
+    private var dark: Bool { store.active != nil || (tab == 1 && !welcoming) }
     var body: some View {
         ZStack {
             TabView(selection:$tab) {
@@ -78,9 +82,10 @@ struct Dashboard: View {
             }
             // Shown after the alarm is already finished, so it cannot hold up the cancellation of its alerts.
             if finished && store.active == nil {
-                VStack(spacing:16) {
-                    Image(systemName:"checkmark.circle.fill").font(.system(size:84)).foregroundStyle(.mint)
-                    Text("Alarm complete").font(.title2.bold())
+                VStack(spacing:18) {
+                    Scenery("awake",height:280)
+                    Text("Good morning!").font(.largeTitle.bold())
+                    Text("Alarm complete").font(.headline).foregroundStyle(.secondary)
                 }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.night).zIndex(2)
                 .contentShape(Rectangle()).onTapGesture { finished = false }
                 .transition(.opacity).accessibilityElement(children:.combine)
@@ -90,10 +95,12 @@ struct Dashboard: View {
         .sensoryFeedback(.success,trigger:finished) { _,now in now }
         .task(id:finished) {
             guard finished else { return }
-            try? await Task.sleep(for:.milliseconds(1100))
+            try? await Task.sleep(for:.milliseconds(1700))
             finished = false
         }
+        .onChange(of:dark,initial:true) { Look.apply(look,dark:dark) }.onChange(of:look) { Look.apply(look,dark:dark) }
         #if targetEnvironment(simulator)
+        .sheet(isPresented:$sample) { DemoScreen() }
         .task {
             if let demo = ProcessInfo.processInfo.environment["DAYBREAK_DEMO"] {
                 try? await Task.sleep(for:.milliseconds(450))
@@ -102,7 +109,9 @@ struct Dashboard: View {
                 if demo == "missions" {route = .add; try? await Task.sleep(for:.milliseconds(900)); NotificationCenter.default.post(name:.init("demo"),object:nil)}
                 if demo == "editor" {route = .edit(first)}
                 if demo == "quick" {route = .quick}
-                if demo == "sleep" {tab = 1}
+                if ["sleep","sounds"].contains(demo) {tab = 1}
+                if demo == "settings" {tab = 4}
+                if ["tones","step","walls","habit","score","done"].contains(demo) {sample = true}
                 if ["report","wakes","month"].contains(demo) {tab = 3}
                 if demo == "today" {tab = 2}
                 Conductor.shared.beat()

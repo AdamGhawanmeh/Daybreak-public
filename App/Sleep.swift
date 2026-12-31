@@ -305,13 +305,13 @@ import WakeCore
         if stop { stopSound(); if !recording { release() } } else { play(key) }
     }
     private func play(_ key: String) {
-        guard store.locked == nil, let url = Bundle.main.url(forResource:key,withExtension:"wav") else { return }
+        guard store.locked == nil, LoopFile.exists(key) else { return }
         playing = key
         SleepChoice.remember(key)
         timerChanged()
         let player = player, volume = SleepChoice.level, alone = !recording
         Task {
-            do { _ = try await Offstage.sound { try player.play(url,loops:true,volume:volume,alone:alone) } }
+            do { _ = try await Offstage.sound { try player.play(LoopFile.url(key),loops:true,volume:volume,alone:alone) } }
             catch {
                 guard playing == key else { return }
                 stopSound()
@@ -387,7 +387,8 @@ struct SleepView: View {
                     }
                 }.padding(.horizontal,16).padding(.bottom,24)
             }
-            .background(LinearGradient(colors:[Color.indigo.opacity(0.3),.night],startPoint:.top,endPoint:.center).ignoresSafeArea())
+            .background { ZStack(alignment:.top) { Color.night; Image("wall-night").resizable().scaledToFill().frame(height:420,alignment:.bottom).clipped().overlay(LinearGradient(colors:[.black.opacity(0.1),.night],startPoint:.top,endPoint:.bottom)) }.ignoresSafeArea().accessibilityHidden(true) }
+            .toolbarColorScheme(.dark,for:.navigationBar,.tabBar)
             .navigationTitle("Sleep")
             .navigationDestination(for:UUID.self) { NightDetail(id:$0) }
             .confirmationDialog("End this session? Under \(SleepAnalysis.minimum) minutes it is not saved.",isPresented:$confirm,titleVisibility:.visible) {
@@ -423,26 +424,22 @@ struct SleepView: View {
         } else {
             VStack(alignment:.leading,spacing:12) {
                 HStack(spacing:12) {
-                    Image(systemName:"moon.stars.fill").font(.title).foregroundStyle(.yellow)
-                    VStack(alignment:.leading,spacing:2) {
-                        Text("Ready for bed?").font(.headline)
-                        Text("The session ends when your alarm rings.").font(.footnote).foregroundStyle(.secondary)
-                    }
+                    Drawing("sky-clearNight",58)
+                    Text("Ready for bed?").font(.title3.bold())
+                    Spacer()
+                    Info("Sleep tracking","The session ends when your alarm rings. Leave the phone on the mattress and plugged in.")
                 }
                 Toggle(isOn:$audio) {
-                    Text("Sound and snoring").font(.subheadline.weight(.medium))
-                    Text("Listens on this iPhone. Keeps loudness and up to five clips of 10 seconds.").font(.footnote).foregroundStyle(.secondary)
+                    HStack(spacing:2) { RowLabel("Sound and snoring","mic.fill",.pink); Info("Sound and snoring","Listens on this iPhone. Keeps loudness and up to five clips of 10 seconds.") }.font(.subheadline.weight(.medium))
                 }
                 if audio && denied { MicrophoneAccess() }
                 if audio {
                     Toggle(isOn:$recheck) {
-                        Text("Check for snoring in the morning").font(.subheadline.weight(.medium))
-                        Text("iOS may not detect snoring while the phone is locked. When that happens, this keeps up to 10 seconds of each loud minute on this iPhone. They are checked and deleted when you open Daybreak, or after 3 days.").font(.footnote).foregroundStyle(.secondary)
+                        HStack(spacing:2) { RowLabel("Check again in the morning","waveform.badge.magnifyingglass",.purple); Info("Check again in the morning","iOS may not detect snoring while the phone is locked. When that happens, this keeps up to 10 seconds of each loud minute on this iPhone. They are checked and deleted when you open Daybreak, or after 3 days.") }.font(.subheadline.weight(.medium))
                     }
                 }
                 Toggle(isOn:SleepTracker.canFeelMovement ? $movement : .constant(false)) {
-                    Text("Movement").font(.subheadline.weight(.medium))
-                    Text(SleepTracker.canFeelMovement ? "Place the phone on the mattress" : "No motion sensor on this device").font(.footnote).foregroundStyle(.secondary)
+                    RowLabel(SleepTracker.canFeelMovement ? "Movement" : "Movement (no sensor)","bed.double.fill",.indigo).font(.subheadline.weight(.medium))
                 }.disabled(!SleepTracker.canFeelMovement)
                 Button("Start sleep session") { Task { await tracker.begin(audio:audio,movement:movement) } }.buttonStyle(Primary())
             }

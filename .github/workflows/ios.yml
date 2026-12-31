@@ -20,7 +20,7 @@ jobs:
       matrix:
         variant: [Daybreak, DaybreakWidgets]
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen

@@ -147,7 +147,7 @@ struct OnboardingView: View {
             }.scrollBounceBehavior(.basedOnSize).id(draft.page).transition(still ? .opacity : .asymmetric(insertion:.move(edge:.trailing).combined(with:.opacity),removal:.opacity))
             buttons.padding(.horizontal,18).padding(.vertical,8)
         }
-        .background(LinearGradient(colors:[Color.indigo.opacity(0.38),.night],startPoint:.top,endPoint:.center).background(Color.night).ignoresSafeArea())
+        .background(LinearGradient(colors:[Color.indigo.opacity(0.28),.night],startPoint:.top,endPoint:.center).background(Color.night).ignoresSafeArea())
         .animation(.smooth(duration:0.3),value:draft.page)
         .onChange(of:draft) { _,next in if store.data.alarms.isEmpty { Onboarding.draft = next } }
         .onChange(of:draft.page) { sampler.stop() }
@@ -182,17 +182,17 @@ struct OnboardingView: View {
             Text(detail).font(.body).foregroundStyle(.secondary)
         }.multilineTextAlignment(.center).frame(maxWidth:.infinity)
     }
-    private func intro(_ symbol: String,_ color: Color,_ text: String,_ detail: String) -> some View {
-        VStack(spacing:34) {
-            Image(systemName:symbol).font(.system(size:76)).foregroundStyle(color).frame(width:180,height:180).background(color.opacity(0.14),in:Circle()).accessibilityHidden(true)
+    private func intro(_ scene: String,_ text: String,_ detail: String) -> some View {
+        VStack(spacing:26) {
+            Scenery(scene,height:290)
             title(text,detail)
-        }.padding(.top,56)
+        }.padding(.top,30)
     }
     @ViewBuilder private var content: some View {
         switch draft.page {
-        case .hello: intro("sun.horizon.fill",.orange,"Welcome to Daybreak","An alarm that stays with you until you are really up.")
-        case .missions: intro("brain.head.profile",.sky,"Get up by doing","Give an alarm a small mission. It is over when the mission is done, and it comes back if you drift off.")
-        case .privacy: intro("lock.shield.fill",.mint,"Yours alone","No account and no ads. Your alarms, pictures and nights stay on this iPhone.")
+        case .hello: intro("hello","Welcome to Daybreak","An alarm that stays with you until you are really up.")
+        case .missions: intro("doing","Get up by doing","The alarm ends when a small mission is done.")
+        case .privacy: intro("yours","Yours alone","No account and no ads. Everything stays on this iPhone.")
         case .time: time
         case .sound: sound
         case .mission: mission
@@ -220,8 +220,7 @@ struct OnboardingView: View {
                 Image(systemName:"speaker.wave.3.fill").foregroundStyle(.secondary)
             }
             Toggle(isOn:Binding(get:{ draft.rule.gentleSeconds > 0 },set:{ draft.rule.gentleSeconds = $0 ? 30 : 0 })) {
-                Text("Gentle wake-up").font(.subheadline.weight(.medium))
-                Text("Grows from quiet to full in 30 seconds").font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing:2) { Text("Gentle wake-up").font(.subheadline.weight(.medium)); Info("Gentle wake-up","The sound grows from quiet to full in 30 seconds. This and the volume apply while Daybreak is open. Otherwise iOS plays the alert at its own volume.") }
             }
         }.card()
         ForEach(Tones.groups) { group in
@@ -230,7 +229,6 @@ struct OnboardingView: View {
                 LazyVGrid(columns:[GridItem(.flexible(),spacing:8),GridItem(.flexible())],spacing:8) { ForEach(group.tones) { tone($0.id,$0.name) } }
             }.frame(maxWidth:.infinity,alignment:.leading)
         }
-        Text("Volume and gentle wake-up apply while Daybreak is open. Otherwise iOS plays the alert at its own volume.").font(.footnote).foregroundStyle(.secondary)
     }
     private func tone(_ id: String,_ name: String) -> some View {
         let on = draft.rule.tone == id
@@ -239,41 +237,45 @@ struct OnboardingView: View {
                 Text(name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength:4)
                 Image(systemName:sampler.playing == id ? "stop.fill" : on ? "checkmark" : "play.fill").font(.footnote.bold()).foregroundStyle(on ? Color.white : Color.secondary)
-            }.padding(.horizontal,14).frame(minHeight:50).background(on ? Color.dawn : Color.panel,in:RoundedRectangle(cornerRadius:14,style:.continuous)).contentShape(Rectangle())
+            }.foregroundStyle(on ? Color.white : .primary).padding(.horizontal,14).frame(minHeight:50).background(on ? Color.dawn : Color.panel,in:RoundedRectangle(cornerRadius:14,style:.continuous)).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     @ViewBuilder private var mission: some View {
-        title("What gets you moving?","You do this to end the alarm. More missions and their settings are in the alarm editor.")
-        VStack(spacing:8) { ForEach(Self.choices,id:\.self) { choice($0) } }
+        title("What gets you moving?","Do this to end the alarm.")
+        LazyVGrid(columns:[GridItem(.flexible(),spacing:10),GridItem(.flexible())],spacing:10) { ForEach(Self.choices.filter { $0 != .none },id:\.self) { choice($0) } }
+        choice(.none)
     }
     private func choice(_ m: Mission) -> some View {
         let on = (draft.rule.steps.first?.mission ?? Mission.none) == m
         return Button { draft.rule.steps = m == .none ? [] : [MissionPicker.fresh(m)] } label: {
-            HStack(spacing:14) {
-                Image(systemName:m == .none ? "hand.tap.fill" : m.symbol).font(.title3).foregroundStyle(m.color).frame(width:44,height:44).background(m.color.opacity(0.15),in:RoundedRectangle(cornerRadius:12,style:.continuous))
-                VStack(alignment:.leading,spacing:2) {
-                    Text(m == .none ? "No mission" : m.name).font(.headline)
-                    Text(m == .none ? "One tap ends the alarm." : m.summary).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength:0)
-                Image(systemName:on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Color.dawn : Color.secondary)
-            }.contentShape(Rectangle()).card(12)
+            if m == .none {
+                HStack(spacing:14) {
+                    MissionThumb(mission:m)
+                    Text("No mission").font(.headline)
+                    Spacer(minLength:0)
+                    Image(systemName:on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Color.dawn : Color.secondary)
+                }.contentShape(Rectangle()).card(12)
+            } else { MissionTile(mission:m,on:on) }
         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     @ViewBuilder private var picture: some View {
-        title("Wake up to a picture","Optional. It appears behind the ringing alarm.")
+        title("Wake up to a picture","It appears behind the ringing alarm.")
         ZStack {
-            RoundedRectangle(cornerRadius:26,style:.continuous).fill(Color.panel)
-            if hasPicture { AlarmBackground(id:draft.rule.id).id(pictures) }
-            VStack(spacing:6) {
+            AlarmBackground(id:draft.rule.id,scene:draft.rule.scene).id(pictures)
+            VStack(spacing:2) {
                 ClockText(date:clock,size:40)
                 Text(draft.rule.title).font(.footnote.weight(.semibold))
-            }
-        }.frame(width:190,height:320).clipShape(RoundedRectangle(cornerRadius:26,style:.continuous)).accessibilityElement(children:.ignore).accessibilityLabel(hasPicture ? "Preview with your picture" : "Preview without a picture")
-        PhotosPicker(hasPicture ? "Choose another picture" : "Choose a picture",selection:$photo,matching:.images).font(.headline)
-        if hasPicture { Button("Remove picture",role:.destructive) { try? FileManager.default.removeItem(at:backgroundURL(draft.rule.id)); hasPicture = false; photo = nil } }
+                Spacer()
+            }.padding(.top,54).foregroundStyle(.white).shadow(color:.black.opacity(0.4),radius:6)
+        }.frame(width:170,height:300).clipShape(RoundedRectangle(cornerRadius:28,style:.continuous)).accessibilityElement(children:.ignore).accessibilityLabel(hasPicture ? "Preview with your picture" : "Preview")
+        WallPicker(chosen:hasPicture ? nil : draft.rule.scene ?? Wall.standard) { scene in
+            if hasPicture { try? FileManager.default.removeItem(at:backgroundURL(draft.rule.id)); hasPicture = false; photo = nil; pictures += 1 }
+            draft.rule.scene = scene == Wall.standard ? nil : scene
+        }.padding(.horizontal,-20)
+        PhotosPicker(selection:$photo,matching:.images) { Label(hasPicture ? "Choose another photo" : "Use your own photo",systemImage:"photo.fill") }.font(.headline)
     }
     @ViewBuilder private var permissions: some View {
+        Scenery("permission",height:140)
         title("Let the alarm through","iOS asks for each of these once.")
         VStack(spacing:8) {
             ForEach(needed,id:\.self) { item in
@@ -285,22 +287,23 @@ struct OnboardingView: View {
                     }
                     Spacer(minLength:0)
                     switch access[item] {
-                    case .allowed: Image(systemName:"checkmark.circle.fill").foregroundStyle(.mint).accessibilityLabel("Allowed")
-                    case .denied: Text("Off").font(.footnote.bold()).foregroundStyle(.orange)
+                    case .allowed: Image(systemName:"checkmark.circle.fill").foregroundStyle(Color.leaf).accessibilityLabel("Allowed")
+                    case .denied: Text("Off").font(.footnote.bold()).foregroundStyle(Color.amber)
                     default: EmptyView()
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading).card().accessibilityElement(children:.combine)
             }
         }
-        if access[.alarms] == .denied { Text("Without alarm access nothing rings once Daybreak is closed. You can turn it on in Settings.").font(.footnote).foregroundStyle(.orange) }
+        if access[.alarms] == .denied { Text("Without alarm access nothing rings once Daybreak is closed. You can turn it on in Settings.").font(.footnote).foregroundStyle(Color.amber) }
         if needed.contains(where:{ access[$0] == .denied }) { Link("Open iOS settings",destination:URL(string:UIApplication.openSettingsURLString)!).font(.subheadline.weight(.semibold)) }
     }
     @ViewBuilder private var summary: some View {
+        Scenery("ready",height:170)
         title("Here is your alarm","It rings every day until you change it.")
         VStack(spacing:8) {
             line(1,"alarm.fill",.dawn,"Time",clock.formatted(date:.omitted,time:.shortened))
             line(2,"speaker.wave.2.fill",.sky,"Sound",Tones.name(draft.rule.tone))
-            line(3,draft.rule.steps.first?.mission.symbol ?? "hand.tap.fill",.mint,"Mission",draft.rule.steps.first?.mission.name ?? "No mission")
+            line(3,draft.rule.steps.first?.mission.symbol ?? "hand.tap.fill",.leaf,"Mission",draft.rule.steps.first?.mission.name ?? "No mission")
         }.padding(.top,12)
         if access[.alarms] == .open { Text("iOS will ask for alarm access when you create it.").font(.footnote).foregroundStyle(.secondary) }
     }
@@ -313,7 +316,7 @@ struct OnboardingView: View {
                 Text(value).font(.headline)
             }
             Spacer()
-            Image(systemName:"checkmark.circle.fill").font(.title2).foregroundStyle(.mint).scaleEffect(there ? 1 : 0.3).opacity(there ? 1 : 0).accessibilityHidden(true)
+            Image(systemName:"checkmark.circle.fill").font(.title2).foregroundStyle(Color.leaf).scaleEffect(there ? 1 : 0.3).opacity(there ? 1 : 0).accessibilityHidden(true)
         }.card().opacity(there ? 1 : 0.4).accessibilityElement(children:.combine)
     }
 
@@ -328,7 +331,6 @@ struct OnboardingView: View {
     private var asksHere: Bool { needed.contains { access[$0] == .open } }
     private var action: String {
         switch draft.page {
-        case .background: return hasPicture ? "Continue" : "Continue without a picture"
         case .access: return asksHere ? "Allow access" : "Continue"
         case .finish: return "Create alarm"
         default: return "Continue"

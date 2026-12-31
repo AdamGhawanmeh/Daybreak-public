@@ -5,11 +5,11 @@ import WakeCore
 extension Mission {
     var name: String {
         switch self {
-        case .hunt: return "Household item hunt"
-        case .barcode: return "QR / Barcode"
+        case .hunt: return "Item hunt"
+        case .barcode: return "Scan a code"
         case .beat: return "Say it on beat"
         case .steps: return "Walk"
-        case .symbol: return "Missing symbol"
+        case .symbol: return "Missing sign"
         default: return rawValue.capitalized
         }
     }
@@ -32,8 +32,8 @@ extension Mission {
     var color: Color {
         switch self {
         case .math,.typing,.memory,.symbol: return .sky
-        case .shake,.steps,.squat,.barcode,.photo: return .mint
-        default: return .orange
+        case .shake,.steps,.squat,.barcode,.photo: return .leaf
+        default: return .amber
         }
     }
     var summary: String {
@@ -120,12 +120,7 @@ struct MissionPicker: View {
                         SectionTitle(group.name)
                         LazyVGrid(columns:[GridItem(.flexible(),spacing:10),GridItem(.flexible())],spacing:10) {
                             ForEach(group.missions,id:\.self) { m in
-                                NavigationLink(value:m) {
-                                    VStack(alignment:.leading,spacing:14) {
-                                        Image(systemName:m.symbol).font(.title).foregroundStyle(m.color).frame(height:30)
-                                        Text(m.name).font(.headline).multilineTextAlignment(.leading).foregroundStyle(.white)
-                                    }.frame(maxWidth:.infinity,minHeight:96,alignment:.leading).padding(.horizontal,16).background(Color.panel,in:RoundedRectangle(cornerRadius:18,style:.continuous))
-                                }.buttonStyle(.plain)
+                                NavigationLink(value:m) { MissionTile(mission:m) }.buttonStyle(.plain)
                             }
                         }
                     }
@@ -143,6 +138,19 @@ struct MissionPicker: View {
     }
 }
 
+struct MissionTile: View {
+    let mission: Mission
+    var on = false
+    var body: some View {
+        VStack(spacing:0) {
+            Image(mission.picture).resizable().scaledToFit().accessibilityHidden(true)
+            Text(mission.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal,8).frame(maxWidth:.infinity,minHeight:42)
+        }.background(Color.panel).clipShape(RoundedRectangle(cornerRadius:18,style:.continuous)).contentShape(Rectangle())
+        .overlay(RoundedRectangle(cornerRadius:18,style:.continuous).strokeBorder(on ? Color.dawn : .clear,lineWidth:3))
+        .overlay(alignment:.topTrailing) { if on { Image(systemName:"checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white,Color.dawn).font(.title2).padding(8) } }
+    }
+}
+
 /// Settings of one mission, with a preview of the real thing.
 struct StepEditor: View {
     @State var step: Step
@@ -156,7 +164,7 @@ struct StepEditor: View {
     var body: some View {
         Form {
             VStack(spacing:12) {
-                Image(systemName:step.mission.symbol).font(.system(size:44)).foregroundStyle(step.mission.color).frame(width:104,height:104).background(step.mission.color.opacity(0.14),in:Circle())
+                MissionDemo(mission:step.mission).frame(maxWidth:300)
                 Text(step.mission.summary).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if step.mission == .math { Text(sample).font(.system(size:30,weight:.bold,design:.rounded)).contentTransition(.numericText()) }
             }.frame(maxWidth:.infinity).listRowBackground(Color.clear)
@@ -178,9 +186,9 @@ struct StepEditor: View {
             case .typing: PhraseChooser(chosen:$step.phrases)
             case .barcode: codes
             case .beat:
-                Section { Picker("Music",selection:$step.music) { ForEach(Array(zip(Step.musicLevels,["Quiet","Medium","Loud"])),id:\.0) { Text($1).tag($0) } } } footer: { Text("Words are recognized on this iPhone, in English. Quiet music makes them easier to hear.") }
+                Section { Picker("Music",selection:$step.music) { ForEach(Array(zip(Step.musicLevels,["Quiet","Medium","Loud"])),id:\.0) { Text($1).tag($0) } } } header: { InfoHeader("Music","Words are recognized on this iPhone, in English. Quiet music makes them easier to hear.") }
             case .hunt: HouseholdChooser(chosen:$step.targets)
-            case .photo: Section { ReferencePhoto(id:step.id) } footer: { Text("Choose something with clear detail in another room, such as the bathroom sink.") }
+            case .photo: Section { ReferencePhoto(id:step.id) } header: { InfoHeader("Your photo","Choose something with clear detail in another room, such as the bathroom sink.") }
             default: EmptyView()
             }
         }
@@ -224,9 +232,7 @@ struct StepEditor: View {
             ForEach(known,id:\.self) { code in
                 Button { step.codes.append(code) } label: { Label(CodeBook.name(code),systemImage:"plus.circle").lineLimit(1) }
             }
-        } header: { Text("Codes") } footer: {
-            Text(CodeScanner.isAvailable ? "Any of these ends the mission. Use something that stays in another room, such as toothpaste." : "Scanning needs a camera.")
-        }
+        } header: { InfoHeader("Codes",CodeScanner.isAvailable ? "Any of these ends the mission. Use something that stays in another room, such as toothpaste." : "Scanning needs a camera.") }
     }
 }
 
@@ -239,7 +245,7 @@ struct HouseholdChooser: View {
                     let on = chosen.contains(label)
                     Button { if on { chosen.removeAll { $0 == label } } else { chosen.append(label) } } label: {
                         Text(Household.name(label)).font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:.infinity,minHeight:38)
-                            .background(on ? Color.dawn : .white.opacity(0.07),in:Capsule())
+                            .foregroundStyle(on ? Color.white : .primary).background(on ? Color.dawn : .primary.opacity(0.07),in:Capsule())
                     }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }.padding(.vertical,6)
@@ -299,7 +305,7 @@ struct PhraseChooser: View {
                             Image(systemName:count == pack.lines.count ? "checkmark.circle.fill" : count > 0 ? "minus.circle.fill" : "circle").foregroundStyle(count > 0 ? Color.dawn : .secondary)
                             Text(pack.id); Spacer(); Text("\(count) of \(pack.lines.count)").foregroundStyle(.secondary)
                         }
-                    }.buttonStyle(.borderless).foregroundStyle(.white)
+                    }.buttonStyle(.borderless).foregroundStyle(Color.primary)
                 }
             }
         }
@@ -309,7 +315,7 @@ struct PhraseChooser: View {
         return Button { if on { chosen.removeAll { $0 == text } } else { chosen.append(text) } } label: {
             HStack(alignment:.firstTextBaseline) {
                 Image(systemName:on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Color.dawn : .secondary)
-                Text(text).foregroundStyle(.white).multilineTextAlignment(.leading)
+                Text(text).foregroundStyle(Color.primary).multilineTextAlignment(.leading)
             }
         }.buttonStyle(.borderless).accessibilityAddTraits(on ? .isSelected : [])
     }
