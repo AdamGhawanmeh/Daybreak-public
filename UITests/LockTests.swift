@@ -281,8 +281,7 @@ final class LockTests: XCTestCase {
         capture("colours")
         let ink = String(word.label.split(separator:" ").last ?? "")
         app.buttons[ink].tap()
-        XCTAssertTrue(word.waitForNonExistence(timeout:5))
-        XCTAssertTrue(app.buttons["Add mission"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["2 / 8"].waitForExistence(timeout:5),"the next round follows")
     }
     /// Every piece has to be on the screen, or nobody could solve it.
     func testPuzzle() {
@@ -323,7 +322,13 @@ final class LockTests: XCTestCase {
         openPage()
         app.buttons["Load a backup"].tap()
         let file = app.cells.matching(NSPredicate(format:"label BEGINSWITH 'Daybreak 2'")).firstMatch
-        if !file.waitForExistence(timeout:20) { let tree = XCTAttachment(string:app.debugDescription); tree.lifetime = .keepAlways; add(tree); capture("open-page") }
+        // The page opens on the recent files. The backup was saved to the phone itself.
+        if !file.waitForExistence(timeout:6) {
+            let browse = app.tabBars.buttons["Browse"], phone = app.descendants(matching:.any).matching(NSPredicate(format:"label == 'On My iPhone'")).firstMatch
+            if browse.exists { browse.tap() }
+            if !file.waitForExistence(timeout:4), phone.exists, phone.isHittable { phone.tap() }
+        }
+        if !file.waitForExistence(timeout:10) { let tree = XCTAttachment(string:app.debugDescription); tree.lifetime = .keepAlways; add(tree); capture("open-page") }
         file.tap()
         let open = app.navigationBars.buttons["Open"]
         if open.waitForExistence(timeout:2), open.isEnabled { open.tap() }
@@ -347,6 +352,8 @@ final class LockTests: XCTestCase {
         app.buttons["Alarm options"].tap()
         app.buttons["Vacation"].tap()
         let start = app.buttons["Start vacation"]
+        // A tap while the menu is still opening does nothing.
+        if !start.waitForExistence(timeout:4), app.buttons["Vacation"].exists { app.buttons["Vacation"].tap() }
         XCTAssertTrue(start.waitForExistence(timeout:5))
         capture("vacation")
         start.tap()
