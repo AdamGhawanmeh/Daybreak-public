@@ -40,9 +40,10 @@ enum Offstage {
     /// The app itself holds the user's attention, so system alerts can wait. Muted media volume means it does not.
     var isCovering: Bool { sounding == .hushed || ((sounding == .ring || sounding == .mission) && loudness >= 0.2) }
 
-    func apply(_ next: AudioRole, for a: Occurrence?) {
+    /// `shares` leaves the audio session to the microphone of a sleep recording.
+    func apply(_ next: AudioRole, for a: Occurrence?, shares: Bool = false) {
         role = next
-        waiting = Speaker.Order(role:next,occurrence:a?.id,rule:a?.rule)
+        waiting = Speaker.Order(role:next,occurrence:a?.id,rule:a?.rule,shares:shares)
         pump()
         if (next == .ring || next == .mission), let a, UserDefaults.standard.object(forKey:"keepVolume") as? Bool ?? true {
             if isPlaying { volume.hold(Float(a.rule.volume),current:loudness) }
@@ -70,7 +71,7 @@ enum Offstage {
 
 /// Lives on the audio queue.
 private final class Speaker: @unchecked Sendable {
-    struct Order { let role: AudioRole; let occurrence: UUID?; let rule: Rule? }
+    struct Order { let role: AudioRole; let occurrence: UUID?; let rule: Rule?; let shares: Bool }
     private lazy var voice = AVSpeechSynthesizer()
     private var player: AVAudioPlayer?
     private var role = AudioRole.off
@@ -90,11 +91,19 @@ private final class Speaker: @unchecked Sendable {
             if occurrence != nil { voice.stopSpeaking(at:.immediate) }
             player?.stop()
             reset(); occurrence = nil
+            guard !order.shares else { break }
             try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
         case .silent:
             if occurrence != nil { voice.stopSpeaking(at:.immediate) }
             occurrence = nil
             if source != "Silence" || !isPlaying { load(Bundle.main.url(forResource:"Silence",withExtension:"wav"),name:"Silence",options:.mixWithOthers,volume:1) }
+        case .gentle:
+            // The alarm counts as new when it rings.
+            occurrence = nil
+            let tone = Tones.soft(order.rule?.tone)
+            guard source != tone || !isPlaying else { break }
+            load(Tones.url(tone),name:tone,options:.duckOthers,volume:0.04,shares:order.shares)
+            player?.setVolume(0.5,fadeDuration:Occurrence.gentleRise)
         case .ring,.mission,.hushed:
             guard let id = order.occurrence, let rule = order.rule else { break }
             let now = Date()
@@ -132,15 +141,15 @@ private final class Speaker: @unchecked Sendable {
         let parts = [rule.speakTime ? "It is \(now.formatted(date:.omitted,time:.shortened))." : nil,rule.speakLabel ? rule.name : nil]
         voice.speak(AVSpeechUtterance(string:parts.compactMap { $0 }.joined(separator:" ")))
     }
-    private func load(_ url: URL?, name: String, options: AVAudioSession.CategoryOptions, volume: Float) {
+    private func load(_ url: URL?, name: String, options: AVAudioSession.CategoryOptions, volume: Float, shares: Bool = false) {
         guard let url else { return }
         do {
             let session = AVAudioSession.sharedInstance()
             // Mixable in both cases. iOS refuses to start a session that interrupts others from the background.
-            try session.setCategory(.playback,options:options)
+            if !shares { try session.setCategory(.playback,options:options) }
             try session.setActive(true)
             // Forgotten headphones would swallow the alarm. Only this category can be sent to the speaker.
-            if name != "Silence", UserDefaults.standard.object(forKey:"useSpeaker") as? Bool ?? true, session.currentRoute.outputs.contains(where:{ $0.portType != .builtInSpeaker }) {
+            if name != "Silence", !shares, UserDefaults.standard.object(forKey:"useSpeaker") as? Bool ?? true, session.currentRoute.outputs.contains(where:{ $0.portType != .builtInSpeaker }) {
                 try? session.setCategory(.playAndRecord,options:options.union(.defaultToSpeaker))
                 try? session.overrideOutputAudioPort(.speaker)
             }
@@ -151,6 +160,29 @@ private final class Speaker: @unchecked Sendable {
             player?.stop()
             player = next; source = name
         } catch { reset() } // The next beat retries. AlarmKit backups are unaffected.
+    }
+}
+
+/// Raises the brightness of the screen with the sunrise and gives the old level back afterwards.
+@MainActor final class ScreenLight {
+    private var before: CGFloat?, set: CGFloat = 0
+    /// The user turned it down, so it stays there.
+    private var refused = false
+    private var screen: UIScreen? { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first }
+    func hold(_ light: Double) {
+        guard UserDefaults.standard.object(forKey:"brighten") as? Bool ?? true, let screen else { return }
+        let now = screen.brightness
+        guard let before else { before = now; set = now; return }
+        if now < set - 0.03 { refused = true }
+        let next = max(before,before + (1-before)*light)
+        guard !refused, next > now + 0.004 else { return }
+        screen.brightness = next; set = next
+    }
+    func release() {
+        guard let old = before else { return }
+        // Changed by hand in the meantime: that level stays.
+        if !refused, let screen, abs(screen.brightness - set) < 0.03 { screen.brightness = old }
+        before = nil; refused = false
     }
 }
 

@@ -40,7 +40,7 @@ public enum WakeHistory {
             list[last].outcome = outcome; list[last].finished = ended; list[last].snoozes = snoozes; list[last].mission = mission
             return list
         }
-        list.insert(WakeRecord(alarm: a.rule.id, title: a.rule.name, scheduled: a.due, finished: ended, outcome: outcome, snoozes: snoozes, mission: mission), at: 0)
+        list.insert(WakeRecord(alarm: a.rule.id, title: a.rule.name, scheduled: min(a.due, now), finished: ended, outcome: outcome, snoozes: snoozes, mission: mission), at: 0)
         return Array(list.prefix(limit))
     }
 }

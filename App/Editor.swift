@@ -79,6 +79,7 @@ struct Editor: View {
                     DatePicker("Time",selection:$time,displayedComponents:.hourAndMinute).datePickerStyle(.wheel).labelsHidden().frame(maxWidth:.infinity,maxHeight:168).clipped()
                     Ticking { now in
                         if let date = draft.next(after:now) { Text("Rings in \(until(date,from:now))").font(.footnote.weight(.semibold)).foregroundStyle(Color.dawn).contentTransition(.numericText()).accessibilityIdentifier("ringsIn").alignmentGuide(.listRowSeparatorLeading) { _ in 0 }.frame(maxWidth:.infinity) }
+                        else { Text("This time has passed").font(.footnote.weight(.semibold)).foregroundStyle(Color.gold).frame(maxWidth:.infinity) }
                     }
                 }
                 HStack(spacing:12) {
@@ -97,6 +98,19 @@ struct Editor: View {
                         ForEach(Set(Rule.checkIntervals + [r.checkMinutes]).filter { $0 > 0 }.sorted(),id:\.self) { Text("After \($0) min").tag($0) }
                     } label: {
                         HStack(spacing:2) { Text("Wake Up Check"); Info("Wake Up Check","Daybreak asks whether you are awake. Without an answer in \(Occurrence.checkWindow) seconds the alarm rings again, until you confirm.") }
+                    }
+                    Picker(selection:Binding(get:{ r.earlyMinutes ?? 0 },set:{ r.earlyMinutes = $0 == 0 ? nil : $0 })) {
+                        Text("Off").tag(0)
+                        ForEach(EarlyWake.choices,id:\.self) { Text("Up to \($0) min").tag($0) }
+                    } label: {
+                        HStack(spacing:2) { Text("Smart wake-up"); Info("Smart wake-up","When you move in light sleep, a soft sound and a sunrise start a little before the alarm. The alarm still rings at its time. It needs a sleep session with movement, and the phone on your mattress.") }
+                    }
+                    NavigationLink { RoutineSettings(steps:$r.routine) } label: {
+                        HStack(spacing:4) {
+                            Text("Morning routine"); Spacer()
+                            if let steps = r.routine, !steps.isEmpty { ForEach(steps.prefix(4)) { Drawing($0.drawing,26) }; if steps.count > 4 { Text("+\(steps.count-4)").font(.footnote).foregroundStyle(.secondary) } }
+                            else { Text("Off").foregroundStyle(.secondary) }
+                        }.accessibilityElement(children:.ignore).accessibilityLabel("Morning routine").accessibilityValue(r.routine.map { "\($0.count) steps" } ?? "Off")
                     }
                 }
                 Section {
@@ -137,13 +151,14 @@ struct Editor: View {
     private func save() {
         if let problem = r.steps.compactMap(\.issue).first { issue = problem; return }
         let rule = draft
-        guard let date = rule.next(after:Date()) else { return }
+        guard let date = rule.next(after:Date()) else { issue = "This time has passed. Choose a later day or time."; return }
         do {
             // The lock screen can appear before the first unlock of the day.
             if let photo { try photo.write(to:backgroundURL(r.id),options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication]) }
             else if !hasWallpaper && hadWallpaper { try FileManager.default.removeItem(at:backgroundURL(r.id)) }
         } catch { issue = "This picture cannot be used. " + error.localizedDescription; return }
         LastUsed.keep(rule)
+        if let routine = rule.routine { LastRoutine.steps = routine }
         dismiss()
         Task { await store.replace(old,with:Occurrence(rule,at:date),event:"Saved") }
     }
@@ -155,8 +170,27 @@ struct Editor: View {
             photo = bytes; hasWallpaper = true
         } catch { issue = "This picture cannot be used. " + error.localizedDescription }
     }
+    private enum When: String, CaseIterable { case days = "Repeat", once = "Once", day = "On a day" }
+    private var when: Binding<When> {
+        Binding { !r.weekdays.isEmpty ? .days : r.day == nil ? .once : .day } set: { choice in
+            withAnimation(.snappy) {
+                r.weekdays = choice == .days ? Set(1...7) : []
+                r.day = choice == .day ? CalendarDay(draft.next(after:Date()) ?? Date()) : nil
+            }
+        }
+    }
     private var repeatDays: some View {
         Section {
+            Picker("When",selection:when) { ForEach(When.allCases,id:\.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+            switch when.wrappedValue {
+            case .days: weekdays
+            case .day:
+                DatePicker("Day",selection:Binding(get:{ r.day?.start() ?? Date() },set:{ r.day = CalendarDay($0) }),in:Calendar.current.startOfDay(for:Date())...,displayedComponents:.date).datePickerStyle(.graphical).tint(.dawn)
+            case .once: EmptyView()
+            }
+        }
+    }
+    @ViewBuilder private var weekdays: some View {
             HStack {
                 ForEach(0..<7,id:\.self) { offset in
                     let d = (Calendar.current.firstWeekday - 1 + offset) % 7 + 1
@@ -166,8 +200,7 @@ struct Editor: View {
                     }.buttonStyle(.plain).accessibilityLabel(Calendar.current.weekdaySymbols[d-1]).accessibilityAddTraits(r.weekdays.contains(d) ? .isSelected : [])
                 }
             }
-            Toggle("Every day",isOn:Binding(get:{ r.weekdays.count == 7 },set:{ r.weekdays = $0 ? Set(1...7) : [] }))
-        } header: { Text("Repeat") } footer: { if r.weekdays.isEmpty { Text("Rings once and then switches itself off.") } }
+            Toggle("Every day",isOn:Binding(get:{ r.weekdays.count == 7 },set:{ r.weekdays = $0 ? Set(1...7) : Set(2...6) }))
     }
     private var missions: some View {
         Section {

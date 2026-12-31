@@ -10,6 +10,8 @@ enum Tones {
     struct Tone: Identifiable, Hashable { let id: String; let name: String }
     struct Group: Identifiable { let id: String; let tones: [Tone]; var picture: String { "sound-"+id } }
     static let standard = "Pulse", loudest = "Beacon"
+    /// Before the alarm: its own sound if that is a gentle one, otherwise birds.
+    static func soft(_ id: String?) -> String { groups.first { $0.id == "Gentle" }?.tones.first { $0.id == id }?.id ?? "Birds" }
     static let groups = [
         Group(id:"Classic",tones:[.init(id:"Pulse",name:"Pulse"),.init(id:"Bell",name:"Bell"),.init(id:"Clock",name:"Old clock"),.init(id:"Digital",name:"Digital")]),
         Group(id:"Gentle",tones:[.init(id:"Harp",name:"Harp"),.init(id:"Birds",name:"Birds"),.init(id:"Chimes",name:"Chimes"),.init(id:"Windchime",name:"Wind chimes"),.init(id:"Glow",name:"Morning glow"),.init(id:"Prelude",name:"Piano prelude")]),

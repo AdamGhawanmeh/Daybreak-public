@@ -65,6 +65,11 @@ struct Ledger: Codable {
     var habitEntries: [HabitEntry]?
     /// Newest first. Nil until an alarm is finished or snoozed.
     var wakes: [WakeRecord]?
+    var vacation: Vacation?
+    /// The morning routine being done.
+    var routine: RoutineRun?
+    /// When routines were finished, newest first.
+    var routinesDone: [Date]?
     /// Call inside the update that ends or moves `a`, with `a` as it was before.
     mutating func record(_ a: Occurrence,_ outcome: WakeRecord.Outcome,at now: Date = Date()) {
         wakes = WakeHistory.recording(a,outcome,at:now,in:wakes ?? [])
@@ -201,7 +206,13 @@ final class Database {
                 a = next
             } else if let next = a.rolled(at:now) { ended.append((a,"Not finished")); a = next; changed = true }
             if let next = a.stocked(at:now) { a = next; changed = true }
+            if let next = a.resting(pause(for:a.rule),at:now) { a = next; changed = true }
             alarms.append(a)
+        }
+        if data.vacation?.days.isOver(at:now) == true || data.routine?.isStale(at:now) == true {
+            if data.routine?.isStale(at:now) == true { RoutineReminder.cancel() }
+            do { try update { if $0.vacation?.days.isOver(at:now) == true { $0.vacation = nil }; if $0.routine?.isStale(at:now) == true { $0.routine = nil } } }
+            catch { message = error.localizedDescription }
         }
         guard changed else { return }
         do {
@@ -349,7 +360,7 @@ final class Database {
     }
     private func clearNotifications(_ ids: [UUID]) {
         guard !isolated, !ids.isEmpty else { return }
-        let names = ids.flatMap { [$0.uuidString] + Self.notices($0) }
+        let names = ids.flatMap { [$0.uuidString,Self.earlyNotice($0)] + Self.notices($0) }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers:names)
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers:names)
     }
@@ -377,7 +388,7 @@ final class Database {
             }
             busy = true; settling = true
             defer { busy = false; refresh(); EveningReminder.plan() }
-            let new = next(stored)
+            let fresh = next(stored), new = fresh.map { $0.resting(pause(for:$0.rule),at:Date()) ?? $0 }
             do {
                 try update { ledger in
                     if let stored {
@@ -411,13 +422,18 @@ final class Database {
     }
     func finish(_ a: Occurrence, escaped: Bool = false) async {
         guard active == a.id else { return }
+        // Up before the alarm: the night ends here, not when it would have rung.
+        if a.isEarly(Date()) { SleepTracker.shared.finishForAlarm() }
         await replace(a,event:escaped ? "Emergency Escape" : "Completed",outcome:escaped ? .escaped : .completed) { stored in
             let now = Date()
             return (escaped ? nil : stored?.followup(now:now)) ?? stored?.concluded(at:now)
         }
-        guard active == nil && !data.alarms.contains(where:{$0.id == a.id}) else { return }
+        guard active == nil else { return }
+        // The routine starts right away, even if Daybreak still asks later whether the person is awake.
+        if !escaped, !a.checking, !data.alarms.contains(where:{ $0.id == a.id && $0.phase(at:Date()).isLocked }) { startRoutine(a.rule) }
+        guard !data.alarms.contains(where:{$0.id == a.id}) else { return }
         guard let habit = a.rule.habit, !a.checking else {
-            completed = true
+            if data.routine == nil { completed = true }
             if a.rule.habit == nil { WeatherModel.shared.gotUp() }
             return
         }

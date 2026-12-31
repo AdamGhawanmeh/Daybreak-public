@@ -201,14 +201,28 @@ def awake(sh): return at(0, -12, sun(sh, "proud", 58)) + at(0, 66, rect(-104, -4
 def gave_up(sh): return at(0, 0, sun(sh, "groggy", 54)) + at(-54, 46, cloud(sh, s=.9)) + at(64, 52, cloud(sh, s=.75))
 def quick(sh): return shadow(98, 70) + rect(-13, -104, 26, 22, 7, "#4B4470") + at(0, 8, circ(0, 0, 82, sh.lin("#FFB765", "#F0703E")), circ(0, 0, 66, "#FFF9EC"), path("M0 0V-58A58 58 0 0 1 52 26Z", "#FC314C", opacity=.9), "".join(f'<g transform="rotate({a})">{rect(-3, -60, 6, 11, 3, "#4B4470")}</g>' for a in range(0, 360, 30)), circ(0, 0, 9, "#4B4470")) + pen("M66 -58L80 -72", "#4B4470", 13)
 
+def vacation(sh):
+    palm = pen("M52 62Q44 2 66 -52", "#8A5A44", 13) + "".join(path(d, c) for d, c in (("M66 -54Q18 -92 -14 -48Q30 -66 66 -54Z", "#2FA892"), ("M66 -54Q20 -56 14 -8Q38 -44 66 -54Z", "#237F74"), ("M66 -54Q104 -96 138 -54Q100 -68 66 -54Z", "#2FA892"), ("M66 -54Q110 -56 116 -8Q96 -44 66 -54Z", "#237F74"), ("M66 -54Q56 -100 92 -116Q74 -84 66 -54Z", "#43C2A8"))) + circ(60, -46, 8, "#C9731E") + circ(74, -44, 8, "#A85A1E")
+    shades = path("M-34 -8H-3Q-3 14 -18 14Q-33 14 -34 -8Z", INK) + path("M3 -8H34Q33 14 18 14Q3 14 3 -8Z", INK) + pen("M-34 -8H34", INK, 6) + pen("M-27 -3L-21 6M10 -3L16 6", "#fff", 4, opacity=.6)
+    smile = pen("M-13 24Q0 36 13 24", INK, 5)
+    return at(-46, -30, sun(sh, None, 52), at(0, -8, shades, smile)) + path("M-134 62Q-60 34 20 46T134 62V84Q134 112 106 112H-106Q-134 112 -134 84Z", sh.lin("#FFE3A6", "#F2B46E")) + path("M-134 86Q-104 74 -74 86T-14 86T46 86T106 86T134 84Q134 112 106 112H-106Q-134 112 -134 86Z", "#3E9BE8") + palm + at(-30, 66, path("M-34 0L30 -14L36 -4L-26 12Z", "#FC314C"), path("M30 -14L48 -34L56 -28L36 -4Z", "#E8475F"), pen("M-22 8V20M26 -4V14", "#8A5A44", 5))
+def listed(sh): return shadow(76, 54) + rect(-52, -66, 104, 138, 16, sh.lin("#8FCBFF", "#3E86E8")) + rect(-40, -50, 80, 110, 8, "#FFFDF4") + rect(-22, -78, 44, 22, 9, "#4B4470") + "".join(rect(-30, y, 16, 16, 5, c) + pen(f"M-4 {y+8}H28", "#C9B6D6", 6) for y, c in ((-36, "#2FA892"), (-6, "#2FA892"), (24, "#E4DEEE"))) + "".join(pen(f"M-26 {y+8}l3 4l6 -8", "#fff", 3) for y in (-36, -6))
+def sunrise():
+    """Stands for the moving sunrise in lists."""
+    sh = Sheet(540, 1170); r = random.Random(3)
+    sh.add(rect(0, 0, 540, 1170, 0, sh.lin((0, "#14173F"), (.3, "#4A3478"), (.52, "#D9617F"), (.68, "#FFB97A"), (1, "#FFD79A"))), "".join(circ(round(r.uniform(20, 520)), round(r.uniform(30, 420)), round(r.uniform(2, 5), 1), "#fff", opacity=.8) for _ in range(26)),
+        circ(270, 760, 330, sh.rad((0, "#FFF0B8", .9), (1, "#FFF0B8", 0))), circ(270, 760, 120, "#FFF6D4"), "".join(f'<g transform="translate(270 760) rotate({a})">{rect(-9, -200, 18, 48, 9, "#FFE9A8")}</g>' for a in range(-75, 90, 25)),
+        path("M0 850Q130 740 290 830T540 800V1170H0Z", "#A85E8C"), path("M0 950Q170 860 330 930T540 910V1170H0Z", "#6B4486"), path("M0 1050Q180 980 340 1040T540 1020V1170H0Z", "#33265A"))
+    return sh
+
 spots = {"feeling": dict(foggy=foggy, drowsy=drowsy, fair=fair, clear=clear, bright=bright),
     "habit": dict(early=early, pills=pills, stretch=stretch, water=lambda sh: at(0, 4, glass(sh), s=1.12), read=lambda sh: book(sh), quiet=calm_minute, other=spark),
-    "step": dict(shower=shower, brush=brush, bed=bed, breakfast=breakfast, coffee=coffee, clothes=clothes, walk=walk, journal=journal, window=window, tidy=tidy, music=music),
+    "step": dict(shower=shower, brush=brush, bed=bed, breakfast=breakfast, coffee=coffee, clothes=clothes, walk=walk, journal=journal, window=window, tidy=tidy, music=music, other=listed),
     "sound": dict(Surf=surf, Rain=rainy, Roof=roof, Stream=stream, Breeze=breeze, Fire=fire, Crickets=crickets, Fan=fan, Cabin=cabin, Heartbeat=heartbeat, Drone=drone, Thunder=thunder, Purr=purr, Bowl=bowl, Piano=piano,
         Noise=lambda sh: waves(sh, "#8FA3C9", "#5B6B94", (40, 66, 52, 74, 46, 70, 58, 72, 50, 38)), Pink=lambda sh: waves(sh, "#FFB3CC", "#E8627A", (84, 70, 74, 56, 60, 46, 48, 36, 34, 26)), Brown=lambda sh: waves(sh, "#D9A47A", "#8A5A44", (100, 82, 64, 50, 40, 32, 26, 20, 16, 12)),
         Classic=bell, Gentle=birds, Upbeat=upbeat, Loud=beacon, Own=own, Silent=silent),
     "sky": dict(clear=w_sun, clearNight=w_moon, partly=w_partly, partlyNight=w_night, cloudy=w_cloud, fog=w_fog, drizzle=w_drizzle, rain=w_rain, snow=w_snow, sleet=w_sleet, storm=w_storm)}
-wides = dict(hello=hello, doing=doing, yours=yours, permission=permission, ready=ready, noAlarm=no_alarm, noNight=no_night, noReport=no_report, noLines=no_quotes, awake=awake, gaveUp=gave_up, quick=quick)
+wides = dict(hello=hello, doing=doing, yours=yours, permission=permission, ready=ready, noAlarm=no_alarm, noNight=no_night, noReport=no_report, noLines=no_quotes, awake=awake, gaveUp=gave_up, quick=quick, vacation=vacation)
 
 # Pieces that move in the short demonstrations of the missions
 WALK = (dict(head=(8, -74), neck=(2, -50), hip=(-4, -4), elbow1=(24, -30), hand1=(42, -44), elbow2=(-24, -30), hand2=(-34, -8), knee1=(22, 20), foot1=(20, 56), knee2=(-16, 26), foot2=(-44, 44)),
@@ -230,6 +244,7 @@ def everything():
         for name, draw in items.items(): yield f"{group}-{name}", spot(draw), 360, False
     for name, draw in wides.items(): yield "scene-"+name, wide(draw), 900, False
     for name, draw in scenes.items(): yield "wall-"+name, draw, 1080, True
+    yield "thumb-sunrise", sunrise, 260, True
 
 ROOT = Path(__file__).parent.parent
 SMALL = 260 # Width of the small copies of the backgrounds, for lists

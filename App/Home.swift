@@ -59,7 +59,7 @@ struct ClockText: View {
 }
 
 enum Route: Identifiable {
-    case add, edit(Occurrence), quick, timed(Int), preview(Occurrence), newHabit, habit(Habit)
+    case add, edit(Occurrence), quick, timed(Int), preview(Occurrence), newHabit, habit(Habit), vacation
     var id: String {
         switch self {
         case .add: return "add"
@@ -68,6 +68,7 @@ enum Route: Identifiable {
         case .timed(let minutes): return "quick\(minutes)"
         case .preview(let a): return "preview"+a.id.uuidString
         case .newHabit: return "habit"
+        case .vacation: return "vacation"
         case .habit(let h): return h.id.uuidString
         }
     }
@@ -101,6 +102,7 @@ struct Home: View {
                                 Text("By time").tag(false)
                                 Text("Enabled first").tag(true)
                             }
+                            Button("Vacation",systemImage:"beach.umbrella") { route = .vacation }
                             Button("Delete disabled alarms",systemImage:"trash",role:.destructive){ confirm = true }
                                 .disabled(!alarms.contains{ !$0.rule.enabled })
                         } label: { Image(systemName:"ellipsis").frame(width:40,height:44) }
@@ -118,6 +120,7 @@ struct Home: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing:8) {
+                        if let trip = store.data.vacation { Button { route = .vacation } label: { VacationBanner(vacation:trip,now:now) }.buttonStyle(.plain).accessibilityIdentifier("vacation") }
                         ForEach(alarms) { a in
                             AlarmCard(a:a,now:now,route:$route,deleting:$deleting)
                         }
@@ -195,6 +198,7 @@ struct AlarmCard: View {
         if a.snoozes > 0 { return "Snoozed" + (a.snoozesLeft.map { " · \($0) left" } ?? "") }
         if r.quick { return "Quick alarm" }
         if a.skipped.map({$0 > now}) == true {return "Skipped · " + a.due.formatted(.dateTime.weekday().month().day())}
+        if r.enabled, let pause = r.pause, !pause.isOver(at:now), a.due > (pause.first.start() ?? a.due) {return "Paused until " + a.due.formatted(.dateTime.weekday().month().day())}
         if r.weekdays.count == 7 {return "Every day"}
         if r.weekdays == Set(2...6) {return "Weekdays"}
         if r.weekdays == [1,7] {return "Weekends"}
@@ -223,7 +227,7 @@ struct AlarmCard: View {
             }.buttonStyle(.plain).opacity(r.enabled ? 1 : 0.43)
             VStack(alignment:.trailing,spacing:8) {
                 Toggle("Enabled",isOn:Binding(get:{r.enabled},set:{enabled in
-                    var rule = r; rule.enabled = enabled
+                    var rule = enabled ? r.revived(after:Date()) : r; rule.enabled = enabled
                     if let date = rule.next(after:Date()) {
                         Task {await store.replace(a,with:Occurrence(rule,at:date),event:enabled ? "Enabled":"Disabled")}
                     }

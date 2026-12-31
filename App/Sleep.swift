@@ -136,6 +136,7 @@ import WakeCore
                 if policy.isCoolingDown, interrupted == nil, recording { recording = false }
             }
         }
+        if feelsMovement { store.wakeEarly(movement:Array((s.movement ?? []).suffix(3)) + [meter.seconds],at:now) }
         let index = Int(now.timeIntervalSince(s.start)/60)
         if index != minute { flush(s.id); minute = index }
     }
@@ -220,6 +221,8 @@ import WakeCore
             if short { SnoreFiles.remove((s.clips ?? []).map(\.file)); SnoreCheck.discard(s.id) }
         } catch { store.message = error.localizedDescription }
     }
+    /// The soft sound before the alarm replaces a sleep sound. The night goes on being measured.
+    func quieten() { if playing != nil { stopSound() } }
     /// The alarm has priority. The ringer takes the audio session, so it is not released here.
     func finishForAlarm() {
         if playing != nil { stopSound() }
@@ -419,6 +422,7 @@ struct SleepView: View {
                     notice(tracker.feelsMovement ? "No sound from the microphone. Movement is still measured." : "No sound from the microphone. Daybreak keeps trying.","mic.slash.fill")
                 }
                 if s.soundIssue == .storage { notice("Less than 70 MB free. Snoring clips are not saved.","internaldrive.fill") }
+                if let a = smart { SmartRow(alarm:a,ready:tracker.feelsMovement) }
                 Button("End session") { if SleepTracker.isTooShort(s) { confirm = true } else { tracker.end() } }.buttonStyle(Primary())
             }
         } else {
@@ -441,9 +445,14 @@ struct SleepView: View {
                 Toggle(isOn:SleepTracker.canFeelMovement ? $movement : .constant(false)) {
                     RowLabel(SleepTracker.canFeelMovement ? "Movement" : "Movement (no sensor)","bed.double.fill",.indigo).font(.subheadline.weight(.medium))
                 }.disabled(!SleepTracker.canFeelMovement)
+                if let a = smart { SmartRow(alarm:a,ready:movement && SleepTracker.canFeelMovement) }
                 Button("Start sleep session") { Task { await tracker.begin(audio:audio,movement:movement) } }.buttonStyle(Primary())
             }
         }
+    }
+    /// The next alarm, if it may start early.
+    private var smart: Occurrence? {
+        store.data.alarms.filter { $0.rule.enabled }.min { $0.due < $1.due }.flatMap { ($0.rule.earlyMinutes ?? 0) > 0 && $0.due.timeIntervalSinceNow < 86400 ? $0 : nil }
     }
     private func notice(_ text: String,_ icon: String) -> some View {
         Label(text,systemImage:icon).font(.footnote).foregroundStyle(.secondary)
@@ -455,6 +464,20 @@ struct SleepView: View {
         case (false,true): return "Tracking movement"
         default: return "Tracking time in bed"
         }
+    }
+}
+/// Says from when the next alarm may start softly, or what is missing for it.
+private struct SmartRow: View {
+    let alarm: Occurrence, ready: Bool
+    var body: some View {
+        let from = alarm.due.addingTimeInterval(Double(-60*(alarm.rule.earlyMinutes ?? 0)))
+        HStack(spacing:12) {
+            Drawing("part-sun",34)
+            VStack(alignment:.leading,spacing:1) {
+                Text("Smart wake-up").font(.subheadline.weight(.semibold))
+                Text(ready ? "\(from.formatted(date:.omitted,time:.shortened)) to \(alarm.due.formatted(date:.omitted,time:.shortened))" : "Needs movement").font(.footnote).foregroundStyle(ready ? Color.secondary : .gold)
+            }
+        }.accessibilityElement(children:.combine)
     }
 }
 struct MicrophoneAccess: View {

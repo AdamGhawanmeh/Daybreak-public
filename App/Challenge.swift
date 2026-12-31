@@ -20,11 +20,12 @@ struct Challenge: View {
     var body: some View {
         ZStack {
             Color.night.ignoresSafeArea()
-            AlarmBackground(id:a.rule.id,scene:a.rule.scene,dim:phase == .mission)
+            AlarmBackground(id:a.rule.id,scene:a.rule.scene,dim:phase == .mission || phase == .early,light:preview ? 0.8 : a.daylight(at:now))
             switch phase {
             case .checking,.scheduled: check.transition(.opacity)
             case .ringing: ringing.transition(still ? .opacity : .asymmetric(insertion:.opacity,removal:.move(edge:.leading).combined(with:.opacity)))
-            case .mission: mission.transition(still ? .opacity : .asymmetric(insertion:.move(edge:.trailing).combined(with:.opacity),removal:.opacity))
+            case .gentle: gentle.transition(.opacity)
+            case .mission,.early: mission.transition(still ? .opacity : .asymmetric(insertion:.move(edge:.trailing).combined(with:.opacity),removal:.opacity))
             }
         }
         .environment(\.colorScheme,.dark).foregroundStyle(.white)
@@ -41,6 +42,21 @@ struct Challenge: View {
             Button("Yes, I’m up!") { Task { await store.finish(a) } }.buttonStyle(Primary())
         }.padding(20).foregroundStyle(.black).background(.white,in:RoundedRectangle(cornerRadius:22,style:.continuous)).padding(24)
         .animation(.snappy,value:now)
+    }
+    /// A light moment before the alarm. Nothing has to be done yet.
+    private var gentle: some View {
+        VStack(spacing:0) {
+            Spacer().frame(height:70)
+            ClockText(date:now,size:88)
+            Text("Good morning").font(.title.weight(.semibold)).padding(.top,4)
+            Label(a.due.formatted(date:.omitted,time:.shortened),systemImage:"alarm.fill").font(.headline).padding(.horizontal,14).frame(height:34).background(.black.opacity(0.3),in:Capsule()).padding(.top,14)
+                .accessibilityLabel("Your alarm rings at \(a.due.formatted(date:.omitted,time:.shortened))")
+            Spacer()
+            VStack(spacing:10) {
+                Button(a.mission == .none ? "I’m up" : "Start mission") { if a.mission == .none { Task { await store.finish(a) } } else { store.engage(a) } }.buttonStyle(Primary())
+                Button("Sleep until \(a.due.formatted(date:.omitted,time:.shortened))") { store.sleepOn(a) }.buttonStyle(Secondary())
+            }
+        }.shadow(color:.black.opacity(0.35),radius:7,y:1).padding(.horizontal,24).padding(.bottom,16)
     }
     private var ringing: some View {
         VStack(spacing:0) {
@@ -81,11 +97,12 @@ struct Challenge: View {
                 }
                 Spacer()
                 if preview { Button("Close") { dismiss() }.buttonStyle(Pill()) }
+                else if phase == .early { Button("Later") { store.disengage(a) }.buttonStyle(Pill()) }
                 else if a.step.map(EmergencyExit.isOffered) == true {
                     Button("Emergency Escape") { escape = true }.buttonStyle(Pill())
                 }
             }
-            if !preview { idle }
+            if !preview && phase != .early { idle }
             if !preview && (a.departures ?? 0) > 0 { unfinished }
             VStack(spacing:8) {
                 HStack {
@@ -128,7 +145,7 @@ struct Challenge: View {
             .accessibilityIdentifier("unfinished")
     }
     @ViewBuilder private var snooze: some View {
-        if !preview, a.snoozed(now:now) != nil {
+        if !preview, phase != .early, a.snoozed(now:now) != nil {
             Button("Snooze \(a.rule.snoozeMinutes) min" + (a.snoozesLeft.map { " · \($0) left" } ?? "")) { Task { await store.snooze(a) } }.buttonStyle(Secondary())
         }
     }

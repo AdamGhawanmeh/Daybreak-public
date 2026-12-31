@@ -43,8 +43,8 @@ jobs:
       matrix:
         include:
           # Two groups, because Mac runners are scarce and each one compiles the app first.
-          - { name: ringing, tests: testRingsOnScreenEveryTime testMissionSurvivesLeavingAndForceClose testBackupRingsAfterForceClose testUnfinishedDayDoesNotBlockTheNext }
-          - { name: editing, tests: testIdleMissionRingsAgain testBuildAnAlarm testLimitedRoomKeepsTheMostImportantAlerts testNightDetail OnboardingTests/testSkipping OnboardingTests/testFirstAlarm }
+          - { name: ringing, tests: testRingsOnScreenEveryTime testMissionSurvivesLeavingAndForceClose testBackupRingsAfterForceClose testUnfinishedDayDoesNotBlockTheNext testMorningRoutine }
+          - { name: editing, tests: testIdleMissionRingsAgain testBuildAnAlarm testLimitedRoomKeepsTheMostImportantAlerts testNightDetail testVacation testOneDayAlarm OnboardingTests/testSkipping OnboardingTests/testFirstAlarm }
     runs-on: macos-26
     timeout-minutes: 45
     steps:

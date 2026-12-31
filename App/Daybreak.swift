@@ -58,7 +58,7 @@ struct Dashboard: View {
                 Ticking { TodayView(tab:$tab,now:$0.minute) }.tag(2).tabItem{Label("Today",systemImage:"sun.max.fill")}
                 ReportPage().tag(3).tabItem{Label("Report",systemImage:"chart.bar.fill")}
                 SettingsPage().tag(4).tabItem{Label("Settings",systemImage:"gearshape.fill")}
-            }.disabled(store.active != nil || welcoming).accessibilityHidden(store.active != nil || store.doing != nil || finished || welcoming)
+            }.disabled(store.active != nil || welcoming).accessibilityHidden(store.active != nil || store.doing != nil || store.data.routine != nil || finished || welcoming)
             .sheet(item:$route){ item in
                 switch item {
                 case .quick: Quick()
@@ -68,6 +68,7 @@ struct Dashboard: View {
                 case .preview(let a): Ticking { Challenge(a:a,now:$0,preview:true) }
                 case .newHabit: HabitEditor(old:nil)
                 case .habit(let h): HabitDetail(id:h.id)
+                case .vacation: VacationPage(old:store.data.vacation)
                 }
             }
             if let a = store.current {
@@ -80,18 +81,21 @@ struct Dashboard: View {
             if let entry = store.doing, store.active == nil {
                 HabitProgress(entry:entry).id(entry.id).zIndex(1).accessibilityAddTraits(.isModal).transition(.opacity)
             }
+            if let run = store.data.routine, store.active == nil {
+                Ticking { RoutineView(run:run,now:$0) }.id(run.id).zIndex(1).accessibilityAddTraits(.isModal).transition(.opacity)
+            }
             // Shown after the alarm is already finished, so it cannot hold up the cancellation of its alerts.
             if finished && store.active == nil {
                 VStack(spacing:18) {
                     Scenery("awake",height:280)
                     Text("Good morning!").font(.largeTitle.bold())
-                    Text("Alarm complete").font(.headline).foregroundStyle(.secondary)
+                    Text(store.data.routinesDone?.first.map { Date().timeIntervalSince($0) < 60 } == true ? "Routine complete" : "Alarm complete").font(.headline).foregroundStyle(.secondary)
                 }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.night).zIndex(2)
                 .contentShape(Rectangle()).onTapGesture { finished = false }
                 .transition(.opacity).accessibilityElement(children:.combine)
             }
         }
-        .animation(.smooth(duration:0.4),value:store.active).animation(.smooth(duration:0.35),value:finished).animation(.smooth(duration:0.35),value:welcoming).animation(.smooth(duration:0.35),value:store.doing)
+        .animation(.smooth(duration:0.4),value:store.active).animation(.smooth(duration:0.35),value:finished).animation(.smooth(duration:0.35),value:welcoming).animation(.smooth(duration:0.35),value:store.doing).animation(.smooth(duration:0.35),value:store.data.routine?.id)
         .sensoryFeedback(.success,trigger:finished) { _,now in now }
         .task(id:finished) {
             guard finished else { return }
@@ -109,9 +113,10 @@ struct Dashboard: View {
                 if demo == "missions" {route = .add; try? await Task.sleep(for:.milliseconds(900)); NotificationCenter.default.post(name:.init("demo"),object:nil)}
                 if demo == "editor" {route = .edit(first)}
                 if demo == "quick" {route = .quick}
+                if demo == "vacation" {route = .vacation}
                 if ["sleep","sounds"].contains(demo) {tab = 1}
                 if demo == "settings" {tab = 4}
-                if ["tones","step","walls","habit","score","done"].contains(demo) {sample = true}
+                if ["tones","step","walls","habit","score","steps","done"].contains(demo) {sample = true}
                 if ["report","wakes","month"].contains(demo) {tab = 3}
                 if demo == "today" {tab = 2}
                 Conductor.shared.beat()
@@ -128,7 +133,7 @@ struct Dashboard: View {
         .alert("Daybreak",isPresented:Binding(get:{store.message != nil},set:{if !$0 {store.message = nil}})) { Button("OK"){} } message:{Text(store.message ?? "")}
     }
     private func follow(_ link: DeepLink) {
-        guard store.active == nil, !welcoming else { return }
+        guard store.active == nil, store.data.routine == nil, !welcoming else { return }
         switch link {
         case .alarms: tab = 0 // An open editor stays.
         case .add: tab = 0; route = Route.add

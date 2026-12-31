@@ -27,6 +27,14 @@ public struct Rule: Identifiable, Codable, Equatable, Sendable {
     public var goal = ""
     /// The built-in picture shown while it rings. Nil is the standard one. A photo of the user's own comes first.
     public var scene: String?
+    /// Rings on this day only. Used when no weekday is chosen.
+    public var day: CalendarDay?
+    /// Days off, for alarms that repeat.
+    public var pause: Pause?
+    /// Minutes before the alarm in which a light moment may start a soft wake-up. Nil or 0 is off.
+    public var earlyMinutes: Int?
+    /// What to do after getting up.
+    public var routine: [RoutineStep]?
     public var enabled = true
     public init() {}
     public static let unlimited = -1
@@ -45,10 +53,24 @@ public struct Rule: Identifiable, Codable, Equatable, Sendable {
     public func step(at i: Int) -> Step? { steps.indices.contains(i) ? steps[i] : nil }
 
     public func next(after date: Date, calendar: Calendar = .current) -> Date? {
+        if weekdays.isEmpty, let day {
+            guard let start = day.start(calendar: calendar), let ring = Self.time(hour, minute, nil, after: start.addingTimeInterval(-1), calendar), ring > date else { return nil }
+            return ring
+        }
         let days: [Int?] = weekdays.isEmpty ? [nil] : weekdays.map { Optional($0) }
-        return days.compactMap { day in
-            calendar.nextDate(after: date, matching: DateComponents(hour:hour, minute:minute, second:0, weekday:day), matchingPolicy:.nextTime, repeatedTimePolicy:.first)
-        }.min()
+        func nearest(_ date: Date) -> Date? { days.compactMap { Self.time(hour, minute, $0, after: date, calendar) }.min() }
+        guard let next = nearest(date) else { return nil }
+        guard !weekdays.isEmpty, let pause, pause.contains(next, calendar: calendar), let end = pause.end(calendar: calendar) else { return next }
+        return nearest(end.addingTimeInterval(-1))
+    }
+    private static func time(_ hour: Int, _ minute: Int, _ weekday: Int?, after date: Date, _ calendar: Calendar) -> Date? {
+        calendar.nextDate(after: date, matching: DateComponents(hour: hour, minute: minute, second: 0, weekday: weekday), matchingPolicy: .nextTime, repeatedTimePolicy: .first)
+    }
+    /// Switched on again. A single day that has passed becomes the next possible one.
+    public func revived(after date: Date, calendar: Calendar = .current) -> Rule {
+        var rule = self; rule.enabled = true
+        if rule.next(after: date, calendar: calendar) == nil { rule.day = nil }
+        return rule
     }
 }
 
@@ -56,7 +78,7 @@ public struct Rule: Identifiable, Codable, Equatable, Sendable {
 extension Rule {
     private enum CodingKeys: String, CodingKey {
         case id, title, emoji, hour, minute, weekdays, steps, retrySeconds, retryCount, checkMinutes, snoozeMinutes, snoozeLimit
-        case tone, volume, vibrate, gentleSeconds, backupAfter, speakTime, speakLabel, quick, habit, goal, scene, enabled
+        case tone, volume, vibrate, gentleSeconds, backupAfter, speakTime, speakLabel, quick, habit, goal, scene, day, pause, earlyMinutes, routine, enabled
     }
     /// Sound switches until 0.6.
     private enum SoundKeys: String, CodingKey { case crescendo, spoken, backupTone }
@@ -76,6 +98,8 @@ extension Rule {
         emoji = try read(.emoji, emoji); tone = try read(.tone, tone)
         volume = try read(.volume, volume); vibrate = try read(.vibrate, vibrate); quick = try read(.quick, quick)
         habit = try read(.habit, habit); goal = try read(.goal, goal); scene = try read(.scene, scene)
+        day = try read(.day, day); pause = try read(.pause, pause)
+        earlyMinutes = try read(.earlyMinutes, earlyMinutes); routine = try read(.routine, routine)
         let old = try decoder.container(keyedBy: SoundKeys.self), earlier = !c.contains(.gentleSeconds)
         func had(_ key: SoundKeys) throws -> Bool { try old.decodeIfPresent(Bool.self, forKey: key) ?? false }
         gentleSeconds = try read(.gentleSeconds, earlier && !had(.crescendo) ? 0 : 30)
@@ -124,6 +148,8 @@ public struct Occurrence: Identifiable, Codable, Sendable {
     public var skipped: Date?
     /// Set once the wake-up mission is opened from the ringing screen.
     public var engaged: Date?
+    /// When a light moment before the alarm started the soft wake-up. The alarm still rings at `due` if it is not finished before.
+    public var early: Date?
     /// Times the app was left while the mission was unfinished.
     public var departures: Int?
     /// The next scheduled days, registered ahead so they ring even if this one is never finished. See Schedule.swift.
@@ -152,11 +178,12 @@ public struct Occurrence: Identifiable, Codable, Sendable {
     public static let checkWindow = 100
     /// Asked again after every time the alarm had to be dismissed, until it is confirmed.
     public func followup(now: Date, calendar: Calendar = .current) -> Occurrence? {
-        guard rule.checkMinutes > 0, phase(at: now).isLocked else { return nil }
+        guard rule.checkMinutes > 0, phase(at: now).isLocked || isEarly(now) else { return nil }
         let prompt = now.addingTimeInterval(Double(rule.checkMinutes * 60))
         var result = Occurrence(rule, at: prompt.addingTimeInterval(Double(Self.checkWindow)), calendar: calendar)
         result.checkAt = prompt
         result.checking = true
+        if isEarly(now) { result.leaveOut(due, calendar: calendar) }
         result.weekly = weekly ?? result.weekly
         return result
     }

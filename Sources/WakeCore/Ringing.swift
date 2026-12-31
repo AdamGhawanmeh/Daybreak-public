@@ -4,6 +4,8 @@ import Foundation
 /// so a relaunch, a resume and a live tick all land on the same screen.
 public enum WakePhase: String, Sendable {
     case scheduled, checking, ringing, mission
+    /// Before the alarm: a soft sound in a light moment, and the mission if it was begun then.
+    case gentle, early
     /// The user still owes a response. The app stays locked to this occurrence.
     public var isLocked: Bool { self == .ringing || self == .mission }
 }
@@ -13,12 +15,38 @@ extension Occurrence {
         guard rule.enabled else { return .scheduled }
         if now >= due { return mission != .none && engaged != nil ? .mission : .ringing }
         if checking, let checkAt, now >= checkAt { return .checking }
+        if let early, now >= early { return mission != .none && engaged != nil ? .early : .gentle }
         return .scheduled
     }
     /// The next instant at which `phase(at:)` can change without user input.
     public func nextMoment(after now: Date) -> Date? {
         guard rule.enabled else { return nil }
         return ([checkAt, due].compactMap { $0 } + (upcoming ?? []).map(\.due)).filter { $0 > now }.min()
+    }
+}
+
+// MARK: Daylight
+
+extension Occurrence {
+    /// The soft sound and the first light take this long, or until the alarm if that is sooner.
+    public static let gentleRise: TimeInterval = 600
+    /// How bright the sunrise is, from 0 to 1. It grows with the sound.
+    public func daylight(at now: Date) -> Double {
+        let dawn = 0.55
+        if isEarly(now) {
+            let length = max(1, min(Self.gentleRise, due.timeIntervalSince(early!)))
+            return dawn * min(1, max(0, now.timeIntervalSince(early!) / length))
+        }
+        guard now >= due else { return 0 }
+        let start = early.map { $0 <= due } == true ? dawn : 0
+        return min(1, start + (1 - start) * now.timeIntervalSince(due) / Double(max(5, rule.gentleSeconds)))
+    }
+    /// "Let me sleep": quiet again until the alarm.
+    public func dozing(at now: Date) -> Occurrence? {
+        guard isEarly(now) else { return nil }
+        var next = self
+        next.early = .distantFuture; next.engaged = nil
+        return next
     }
 }
 
@@ -95,7 +123,7 @@ public enum Attention {
 extension Occurrence {
     /// Back to the ringing screen. Solved rounds are kept.
     public func disengaged(at now: Date) -> Occurrence? {
-        guard phase(at: now) == .mission else { return nil }
+        guard [.mission, .early].contains(phase(at: now)) else { return nil }
         var next = self
         next.engaged = nil
         return next
@@ -105,7 +133,8 @@ extension Occurrence {
 // MARK: Audio
 
 /// `hushed` plays at zero volume: the mission is being worked on and the sound returns at once when that stops.
-public enum AudioRole: String, Sendable { case off, silent, ring, mission, hushed }
+/// `gentle` is the soft sound before the alarm, also with the screen off.
+public enum AudioRole: String, Sendable { case off, silent, ring, mission, hushed, gentle }
 
 public struct Handoff: Sendable {
     public var phase = WakePhase.scheduled
@@ -122,6 +151,7 @@ public struct Handoff: Sendable {
     /// Exactly one source is meant to be audible. In the foreground the app takes over from AlarmKit.
     /// In the background AlarmKit leads and the app fills the gap once that alert is stopped.
     public var role: AudioRole {
+        if phase == .gentle { return .gentle }
         guard phase.isLocked else { return !foreground && keepAlive ? .silent : .off }
         if foreground {
             if phase == .ringing { return .ring }

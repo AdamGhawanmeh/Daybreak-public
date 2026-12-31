@@ -228,6 +228,73 @@ final class LockTests: XCTestCase {
         capture("saved")
     }
 
+    /// Ends an alarm, leaves the app in the middle of the routine and finishes it after a restart.
+    func testMorningRoutine() {
+        app.launchEnvironment["DAYBREAK_SEED"] = "25"
+        app.launchEnvironment["DAYBREAK_ROUTINE"] = "1"
+        app.launch()
+        allowPrompts(8)
+        let dismiss = app.buttons["Dismiss"]
+        XCTAssertTrue(dismiss.waitForExistence(timeout:40))
+        dismiss.tap()
+        XCTAssertTrue(app.staticTexts["Make the bed"].waitForExistence(timeout:8))
+        capture("routine")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Shower"].waitForExistence(timeout:5))
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Shower"].waitForExistence(timeout:8),"the routine goes on where it was")
+        app.buttons["Give up"].firstMatch.tap()
+        capture("give-up")
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout:5) || app.buttons.matching(identifier:"Give up").count > 1)
+        // The question can be a popover without a cancel button. A tap beside it closes it.
+        app.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.1)).tap()
+        let finish = app.buttons["Finish"]
+        XCTAssertTrue(finish.waitForExistence(timeout:5))
+        finish.tap()
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout:8))
+        expectSignals(0,"the routine leaves no alarm behind")
+    }
+    /// Daily alarms rest on vacation, and the schedule returns when it ends.
+    func testVacation() {
+        app.launchEnvironment["DAYBREAK_SEED"] = "3600"
+        app.launchEnvironment["DAYBREAK_DAILY"] = "1"
+        app.launch()
+        allowPrompts(8)
+        XCTAssertTrue(app.buttons["Options for Seeded alarm"].waitForExistence(timeout:8))
+        app.buttons["Alarm options"].tap()
+        app.buttons["Vacation"].tap()
+        let start = app.buttons["Start vacation"]
+        XCTAssertTrue(start.waitForExistence(timeout:5))
+        capture("vacation")
+        start.tap()
+        let banner = app.buttons["vacation"]
+        XCTAssertTrue(banner.waitForExistence(timeout:5))
+        capture("on-vacation")
+        XCTAssertGreaterThan(count("registered"),0,"today's alarm is before the vacation and still rings")
+        XCTAssertEqual(count("strays"),0)
+        app.tabBars.buttons["Alarm"].tap()
+        banner.tap()
+        for _ in 0..<3 where !app.buttons["End vacation"].isHittable { app.swipeUp() }
+        app.buttons["End vacation"].tap()
+        XCTAssertTrue(banner.waitForNonExistence(timeout:5))
+        XCTAssertGreaterThan(count("registered"),0)
+        XCTAssertEqual(count("strays"),0)
+    }
+    func testOneDayAlarm() {
+        app.launch()
+        app.buttons["Add alarm"].tap()
+        XCTAssertTrue(app.textFields["Alarm label"].waitForExistence(timeout:5))
+        app.buttons["On a day"].tap()
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout:5))
+        capture("one-day")
+        app.buttons["Save"].tap()
+        allowPrompts(8)
+        XCTAssertTrue(app.buttons["Options for Alarm"].waitForExistence(timeout:8))
+        XCTAssertFalse(app.staticTexts["Every day"].exists)
+    }
+
     func testNightDetail() {
         app.launchEnvironment["DAYBREAK_DEMO"] = "report"
         app.launch()

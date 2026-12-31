@@ -70,12 +70,16 @@ struct HabitPicture: View {
 /// Pictures behind a ringing alarm that come with the app.
 struct Wall: Identifiable, Hashable {
     let id: String, name: String
-    static let standard = "hills", plain = "plain"
-    static let all = [Wall(id:"hills",name:"Hills"),Wall(id:"ocean",name:"Ocean"),Wall(id:"lake",name:"Lake"),Wall(id:"wood",name:"Forest"),Wall(id:"blossom",name:"Blossom"),
+    static let standard = "sunrise", plain = "plain"
+    /// `sunrise` moves: it gets light while the alarm rings.
+    static let all = [Wall(id:"sunrise",name:"Sunrise"),Wall(id:"hills",name:"Hills"),Wall(id:"ocean",name:"Ocean"),Wall(id:"lake",name:"Lake"),Wall(id:"wood",name:"Forest"),Wall(id:"blossom",name:"Blossom"),
         Wall(id:"desert",name:"Desert"),Wall(id:"snow",name:"Snow"),Wall(id:"city",name:"City"),Wall(id:"night",name:"Northern lights")]
-    /// Nil for a plain ground. Names this version does not know fall back to the standard one.
-    static func image(_ scene: String?) -> String? { scene == plain ? nil : "wall-"+(all.contains { $0.id == scene } ? scene! : standard) }
-    static func thumb(_ scene: String?) -> String? { image(scene).map { "thumb-"+$0.dropFirst(5) } }
+    /// Names this version does not know become the standard one.
+    private static func known(_ scene: String?) -> String { scene == plain || all.contains { $0.id == scene } ? scene! : standard }
+    static func rises(_ scene: String?) -> Bool { known(scene) == "sunrise" }
+    /// Nil for a plain ground and for the sunrise, which is drawn while it moves.
+    static func image(_ scene: String?) -> String? { let id = known(scene); return id == plain || id == "sunrise" ? nil : "wall-"+id }
+    static func thumb(_ scene: String?) -> String? { let id = known(scene); return id == plain ? nil : "thumb-"+id }
 }
 /// The alarm's own photo, or the scene chosen for it.
 struct AlarmBackground: View {
@@ -83,12 +87,17 @@ struct AlarmBackground: View {
     var scene: String?
     /// Behind a mission, where everything has to be easy to read.
     var dim = false
+    /// How far the sunrise has come.
+    var light = 0.7
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var photo: UIImage?
     var body: some View {
         GeometryReader { area in
             Group {
                 if let photo { Image(uiImage:photo).resizable().scaledToFill() }
                 else if let name = Wall.image(scene) { Image(name).resizable().scaledToFill() }
+                // Stops at a warm morning: a white clock would be lost in a noon sky.
+                else if Wall.rises(scene) { Landscape(light:still ? 0.5 : 0.62*light).animation(still ? nil : .linear(duration:1),value:light) }
                 else { Color.black }
             }.frame(width:area.size.width,height:area.size.height).clipped()
                 .overlay(LinearGradient(colors:dim ? [.black.opacity(0.66)] : [.black.opacity(0.36),.black.opacity(0.16),.black.opacity(0.52)],startPoint:.top,endPoint:.bottom))

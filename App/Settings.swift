@@ -33,6 +33,7 @@ struct SettingsPage: View {
     @AppStorage("keepAlive") private var keepAlive = true
     @AppStorage("useSpeaker") private var speaker = true
     @AppStorage("keepVolume") private var keepVolume = true
+    @AppStorage("brighten") private var brighten = true
     @AppStorage("eveningReminder") private var evening = false
     @AppStorage("eveningMinutes") private var eveningMinutes = EveningReminder.standard
     @AppStorage("weatherNote") private var weatherNote = false
@@ -55,6 +56,9 @@ struct SettingsPage: View {
                     Toggle(isOn:$speaker) { RowLabel("Always use the speaker","speaker.wave.3.fill",.pink) }
                     Toggle(isOn:$keepVolume) { RowLabel("Hold the volume","lock.fill",.pink) }
                 } header: { InfoHeader("Sound","Alarms ring from the iPhone speaker even with headphones connected. If the volume is turned down while an alarm rings in Daybreak, it goes back up.") }.listRowBackground(Color.panel)
+                Section {
+                    Toggle(isOn:$brighten) { RowLabel("Brighten the screen","sun.max.fill",.yellow) }
+                } header: { InfoHeader("Sunrise","While an alarm rings in Daybreak, the screen gets brighter over the gentle wake-up time. Afterwards your brightness comes back.") }.listRowBackground(Color.panel)
                 Section {
                     Toggle(isOn:$hush) { RowLabel("Silence during missions","speaker.slash.fill",.orange) }
                     Picker(selection:$limit) { ForEach(Attention.limits,id:\.self) { Text("\($0) seconds").tag($0) } } label: { RowLabel("Ring again after","hourglass",.orange) }

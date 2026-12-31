@@ -21,6 +21,7 @@ nonisolated(unsafe) private var graphics: MTLDevice?
     static let shared = Conductor()
     @Published private(set) var now = Date()
     let ringer = Ringer()
+    private let screen = ScreenLight()
     private var foreground = false
     private var timer: Timer?
     private var renewing = false
@@ -58,11 +59,13 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         case .active:
             foreground = true
             attention.touch()
+            if store.data.routine != nil { RoutineReminder.cancel() }
             store.refresh()
             if let a = store.locked { Task { await store.comeBack(a.id) } } else { Task { await store.sync() } }
         case .background:
             guard foreground else { break }
             foreground = false
+            if let run = store.data.routine { RoutineReminder.plan(run) }
             if let a = store.locked { finishInBackground { await AlarmStore.shared.depart(a.id) } }
         default: return
         }
@@ -88,12 +91,13 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         now = Date()
         store.tick(now)
         // A mission that is left alone rings again. Time away from the app counts from the return.
-        if foreground, let a = store.current, a.phase(at:now) == .mission, attention.left(at:now) == 0 { store.disengage(a) }
+        if foreground, let a = store.current, [.mission,.early].contains(a.phase(at:now)), attention.left(at:now) == 0 { store.disengage(a) }
         let a = store.current, phase = a?.phase(at:now) ?? .scheduled
         if phase.isLocked {
             store.refresh()
             sleep.finishForAlarm()
-        }
+        } else if phase == .gentle { sleep.quieten() }
+        if foreground, let a, a.isEarly(now) || phase.isLocked { screen.hold(a.daylight(at:now)) } else { screen.release() }
         let locked = foreground && phase != .scheduled
         if UIApplication.shared.isIdleTimerDisabled != locked { UIApplication.shared.isIdleTimerDisabled = locked }
 
@@ -106,14 +110,18 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         handoff.keepAlive = keep.shouldPlay
         handoff.systemAlert = a.map(systemAlert) ?? false
         // Sleep sounds and recordings own the session and already keep the app awake.
-        if phase.isLocked || !sleep.usesAudio { ringer.apply(handoff.role,for:a) }
+        let soft = phase == .gentle || (phase == .early && ringer.role != .off)
+        if phase.isLocked || soft || ringer.role == .gentle || !sleep.usesAudio {
+            let shares = !phase.isLocked && sleep.listens
+            ringer.apply(shares && handoff.role == .silent ? .off : handoff.role,for:a,shares:shares) // The microphone already keeps the app awake.
+        }
 
         if let a, phase.isLocked {
             if foreground, ringer.isCovering, !a.alertIDs.isDisjoint(with:store.alerting) { store.silenceSystemAlert(a) }
             renew(a)
             if !foreground, !handoff.systemAlert, now > store.noticesUntil { store.postNotices(a) }
         }
-        plan(phase.isLocked ? 1 : keep.nextCheck)
+        plan(phase.isLocked ? 1 : phase == .gentle ? min(5,keep.nextCheck ?? 5) : keep.nextCheck)
     }
     private func systemAlert(_ a: Occurrence) -> Bool {
         guard a.alertIDs.isDisjoint(with:store.alerting) else { return true }

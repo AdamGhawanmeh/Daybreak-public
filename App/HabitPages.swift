@@ -16,7 +16,9 @@ extension Habit {
 
 extension AlarmStore {
     /// Stores the habit and gives it one alarm for each time.
-    func keep(_ habit: Habit) async {
+    func keep(_ changed: Habit) async {
+        var habit = changed
+        if let trip = data.vacation, trip.habits, habit.pauses?.contains(trip.days) != true { habit.pauses = (habit.pauses ?? []) + [trip.days] }
         do {
             try update { ledger in
                 var list = ledger.habits ?? []

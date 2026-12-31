@@ -14,6 +14,8 @@ public struct Habit: Codable, Hashable, Identifiable, Sendable {
     public var created: Date
     /// Deleted habits stay in the history.
     public var ended: Date?
+    /// Vacations in which the habit rested.
+    public var pauses: [Pause]?
     public static let maxGoal = 25, maxTimes = 6
     /// Missions that work anywhere and need no preparation.
     public static let missions: [Mission] = [.hunt, .math, .memory, .typing]
@@ -50,7 +52,8 @@ public enum HabitDay: Equatable, Sendable {
         let start = calendar.startOfDay(for: day), today = calendar.startOfDay(for: now)
         let done = entries.filter { $0.habit == habit.id && $0.state == .done && calendar.isDate($0.scheduled, inSameDayAs: start) }.count
         if done > 0, done >= habit.times.count { return .done }
-        guard habit.weekdays.contains(calendar.component(.weekday, from: start)), start >= calendar.startOfDay(for: habit.created),
+        let rests = (habit.pauses ?? []).contains { $0.contains(start, calendar: calendar) }
+        guard !rests, habit.weekdays.contains(calendar.component(.weekday, from: start)), start >= calendar.startOfDay(for: habit.created),
               habit.ended.map({ start < calendar.startOfDay(for: $0) }) ?? true else { return done > 0 ? .done : .off }
         if start > today { return .pending }
         guard start == today else { return .missed }

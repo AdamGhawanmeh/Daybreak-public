@@ -23,6 +23,24 @@ extension AlarmStore {
             rows[0] = Occurrence(rule,at:Date().addingTimeInterval(-1))
             if scene == "mission" { rows[0].engaged = Date(); rows[0].progress = 1; rows[0].departures = 1 }
         }
+        if scene == "gentle" {
+            var rule = rows[0].rule; rule.earlyMinutes = 30
+            rows[0] = Occurrence(rule,at:Date().addingTimeInterval(900)); rows[0].early = Date().addingTimeInterval(-420)
+        }
+        if ["list","away","sleep"].contains(scene) { rows[0].rule.earlyMinutes = 30 }
+        if ["away","vacation"].contains(scene) {
+            let start = Calendar.current.startOfDay(for:Date()), end = Calendar.current.date(byAdding:.day,value:8,to:start)!
+            let trip = Vacation(days:Pause(first:CalendarDay(start),last:CalendarDay(end)),habits:true)
+            data.vacation = trip
+            rows = rows.map { $0.resting(trip.pause(for:$0.rule),at:Date()) ?? $0 }
+            var rule = Rule(); rule.title = "Airport"; rule.hour = 5; rule.minute = 40; rule.steps = []; rule.day = CalendarDay(end); rule.scene = "ocean"
+            rows.append(Occurrence(rule,at:rule.next(after:Date())!))
+        }
+        if scene == "routine" {
+            var rule = rows[0].rule; rule.routine = Array(RoutineStep.ideas[1...5])
+            data.routine = RoutineRun(rule,at:Date().addingTimeInterval(-300)); data.routine?.advance(at:Date().addingTimeInterval(-140))
+        }
+        if scene == "editor" { rows[0].rule.routine = Array(RoutineStep.ideas[0...5]); rows[0].rule.earlyMinutes = 30 }
         data.alarms = rows
         data.sleep = (0..<9).filter { $0 != 3 }.map { back in
             let midnight = Calendar.current.date(byAdding:.day,value:-back,to:Calendar.current.startOfDay(for:Date()))!
@@ -67,6 +85,7 @@ extension AlarmStore {
         var rule = Rule()
         rule.title = "Seeded alarm"; rule.snoozeLimit = 0; rule.gentleSeconds = 0; rule.steps = [Step(.math,count:2,level:1)]
         rule.retrySeconds = environment["DAYBREAK_RETRY"].flatMap(Int.init) ?? 60
+        if environment["DAYBREAK_ROUTINE"] != nil { rule.steps = []; rule.routine = [RoutineStep(picture:"bed",name:"Make the bed",minutes:2),RoutineStep(picture:"shower",name:"Shower",minutes:10)] }
         guard environment["DAYBREAK_DAILY"] != nil else {
             await replace(nil,with:Occurrence(rule,at:Date().addingTimeInterval(delay)),event:"Seeded")
             return
@@ -94,6 +113,7 @@ struct DemoScreen: View {
         case "step": NavigationStack { StepEditor(step:MissionPicker.fresh(.memory),action:"Add mission") { _ in } }
         case "walls": ScrollView { WallPicker(chosen:"ocean") { _ in }.padding(.vertical,20); LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:2)) { ForEach(Mission.allCases,id:\.self) { MissionDemo(mission:$0) } }.padding() }.background(Color.night)
         case "habit": HabitEditor(old:nil)
+        case "steps": NavigationStack { RoutineSettings(steps:$rule.routine) }.onAppear { rule.routine = Array(RoutineStep.ideas[0...2]) }
         case "score": ScorePage(morning:MorningSummary(store,on:Date()))
         default: Scenery("awake")
         }

@@ -50,15 +50,28 @@ extension Occurrence {
 
     /// What follows once this occurrence is completed or escaped.
     public func successor(after now: Date, calendar: Calendar = .current) -> Occurrence? {
-        guard !rule.weekdays.isEmpty, let date = rule.next(after: now, calendar: calendar) else { return nil }
-        return adopting(date, calendar: calendar)
+        let past = settled(at: now)
+        guard !rule.weekdays.isEmpty, let date = rule.next(after: past, calendar: calendar) else { return nil }
+        var next = adopting(date, calendar: calendar)
+        if past > now { next.skipped = past }
+        return next
+    }
+    /// Got up before the alarm rang.
+    public func isEarly(_ now: Date) -> Bool { early.map { $0 <= now } == true && now < due }
+    /// Nothing up to here rings any more. Later than now when today's alarm was finished before its time.
+    private func settled(at now: Date) -> Date { [now, isEarly(now) ? due : now, skipped ?? now].max()! }
+    /// Today's alarm was finished before its time, so neither the weekly alert nor a single one may sound then.
+    mutating func leaveOut(_ date: Date, calendar: Calendar) {
+        skipped = date
+        upcoming = Self.days(rule, after: max(date, due), count: Self.runway, calendar: calendar)
     }
 
     /// What remains when it is over: the next day, a one-time alarm switched off, or nothing for a quick alarm.
     public func concluded(at now: Date, calendar: Calendar = .current) -> Occurrence? {
         if let next = successor(after: now, calendar: calendar) { return next }
-        guard !rule.quick, rule.weekdays.isEmpty, let date = rule.next(after: now, calendar: calendar) else { return nil }
-        var off = rule; off.enabled = false
+        guard !rule.quick, rule.weekdays.isEmpty else { return nil }
+        var off = rule; off.enabled = false; off.day = nil // Its day is over. Switched on again, it rings the next time it can.
+        guard let date = off.next(after: settled(at: now), calendar: calendar) else { return nil }
         return Occurrence(off, at: date, calendar: calendar)
     }
     /// Nobody reacted and the last alert is over. Asking for the mission hours later would help nobody.
@@ -67,8 +80,8 @@ extension Occurrence {
         return now > max(due.addingTimeInterval(1800), signals.map(\.date).max()!.addingTimeInterval(60))
     }
 
-    /// The weekly alert stands in for the first alert of every day. It cannot leave out a single day, so a skipped day falls back to dates.
-    public func repeatsWeekly(at now: Date) -> Bool { weekly != nil && !rule.weekdays.isEmpty && (skipped ?? .distantPast) <= now }
+    /// The weekly alert stands in for the first alert of every day. It cannot leave out a single day, so a skipped day or a pause falls back to dates.
+    public func repeatsWeekly(at now: Date) -> Bool { weekly != nil && !rule.weekdays.isEmpty && (skipped ?? .distantPast) <= now && rule.pause?.isOver(at: now) != false }
     /// Whether `due` is a scheduled time, not a snooze or a Wake Up Check.
     var isRegular: Bool { !checking && snoozes == 0 }
     /// The alert that must exist for this alarm to ring.
@@ -112,7 +125,7 @@ extension Occurrence {
             changed = true
         }
         if !rule.weekdays.isEmpty, (upcoming ?? []).filter({ $0.due > now }).count < Self.runway {
-            next.upcoming = adopting(due, calendar: calendar).upcoming
+            next.upcoming = adopting(max(due, skipped ?? due), calendar: calendar).upcoming
             changed = true
         }
         if !rule.weekdays.isEmpty, weekly == nil { next.weekly = UUID(); changed = true }
