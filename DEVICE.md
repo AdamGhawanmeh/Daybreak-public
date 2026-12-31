@@ -27,6 +27,10 @@ Record the phone model, iOS version and signing method. Use a separate backup al
 | Live Activity | Start sleep, change the next alarm, then pause and play the sound from the Lock Screen. Take a call: expect the paused view, then sound and recording again after it. |
 | Siri and quick action | Say "Play Daybreak sleep sound" and "Pause Daybreak sleep sound" while locked. Hold the app icon and choose Add alarm, with the app closed and open. |
 | Sleep | Deny the mic, then permit it. Record overnight, interrupt and end. Compare settling and restless spells with what you remember. Play and delete the session. Confirm alarm priority and test low storage. |
+| Sunrise | Ring an alarm with Daybreak open and gentle wake-up at 1 minute. The screen goes from night to morning and gets brighter. Finish: your old brightness is back. Repeat and lower the brightness by hand: it stays low. |
+| Smart wake-up | Set 30 minutes and start a sleep session with Movement on, phone on the mattress. Note when the soft sound starts. Tap Sleep until: it is quiet and the alarm still rings at its time. On another morning get up early: nothing rings at the set time. |
+| Vacation | Set a daily and a one-day alarm inside a vacation. Only the one-day alarm rings. The daily one is back on the first day after it. |
+| Morning routine | Finish an alarm, leave Daybreak in the first step and wait. A reminder comes every five minutes. Finish: no more reminders. |
 | Daily readiness | Repeat critical locked tests three times. Run an overnight trial with an independent alarm. Fail readiness on missed delivery, stale retries or lost state. |
 
 A simulator screenshot and an IPA checksum cannot establish any of these results.
