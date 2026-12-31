@@ -4,9 +4,6 @@ on:
     branches: ["phone/**"]
 permissions:
   contents: read
-concurrency:
-  group: phone-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   phone:
     runs-on: macos-26
