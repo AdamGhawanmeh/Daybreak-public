@@ -127,6 +127,12 @@ struct Challenge: View {
             ClockText(date:now,size:17).foregroundStyle(.secondary).fixedSize().frame(maxWidth:.infinity,alignment:.trailing)
         }.frame(height:36)
     }
+    private var unfinished: some View {
+        Label("Still ringing. Finish the mission to stop.",systemImage:"lock.fill")
+            .font(.footnote.weight(.medium)).foregroundStyle(.white).frame(maxWidth:.infinity,alignment:.leading)
+            .padding(.horizontal,14).padding(.vertical,10).background(Color.dawn.opacity(0.24),in:RoundedRectangle(cornerRadius:12))
+            .accessibilityIdentifier("unfinished")
+    }
     /// Keeps its height, so nothing jumps when it appears.
     @ViewBuilder private var warning: some View {
         let left = Watcher.shared.left(at:now)
