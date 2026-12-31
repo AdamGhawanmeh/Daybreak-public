@@ -24,6 +24,13 @@ final class LockTests: XCTestCase {
             if allow.waitForExistence(timeout:1) { capture("permission"); allow.tap(); allowed += 1; if allowed == 2 { return } }
         }
     }
+    /// The system's own alert can arrive at the same moment and take the first tap.
+    private func startMission(_ reason: String = "the mission opens") {
+        let begin = app.buttons["Start mission"], question = app.staticTexts["question"]
+        begin.tap()
+        if !question.waitForExistence(timeout:5), begin.exists { begin.tap() }
+        XCTAssertTrue(question.waitForExistence(timeout:8),reason)
+    }
     private func count(_ id: String) -> Int {
         // The "Good morning!" picture covers the screen for a moment and takes every tap.
         XCTAssertTrue(app.staticTexts["Alarm complete"].waitForNonExistence(timeout:6))
@@ -82,7 +89,7 @@ final class LockTests: XCTestCase {
         let begin = app.buttons["Start mission"]
         XCTAssertTrue(begin.waitForExistence(timeout:110),"the alarm takes over at its due time")
         capture("ringing")
-        begin.tap()
+        startMission()
         solve()
         XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout:5))
 
@@ -116,8 +123,7 @@ final class LockTests: XCTestCase {
         app.launch()
         allowPrompts(12)
         XCTAssertTrue(app.buttons["Start mission"].waitForExistence(timeout:60))
-        app.buttons["Start mission"].tap()
-        XCTAssertTrue(app.staticTexts["question"].waitForExistence(timeout:5))
+        startMission()
         Thread.sleep(forTimeInterval:32) // Past the first retry time, so the original schedule has been moved.
         capture("held-back")
         XCTAssertFalse(springboard.alerts.firstMatch.exists,"no permission prompt covers a mission")
@@ -137,8 +143,7 @@ final class LockTests: XCTestCase {
             if round == 1 { allowPrompts(12) }
             XCTAssertTrue(app.buttons["Start mission"].waitForExistence(timeout:60),"round \(round) shows the ringing screen")
             Thread.sleep(forTimeInterval:8) // The system alert arrives and is silenced meanwhile.
-            app.buttons["Start mission"].tap()
-            XCTAssertTrue(app.staticTexts["question"].waitForExistence(timeout:10),"round \(round) still answers")
+            startMission("round \(round) still answers")
             app.terminate()
         }
     }
@@ -161,7 +166,7 @@ final class LockTests: XCTestCase {
         let begin = app.buttons["Start mission"]
         XCTAssertTrue(begin.waitForExistence(timeout:8),"today starts from the ringing screen")
         capture("today")
-        begin.tap()
+        startMission()
         XCTAssertTrue(app.staticTexts["1 / 2"].waitForExistence(timeout:5),"yesterday's progress does not carry over")
         solve()
         XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout:5))
@@ -198,12 +203,12 @@ final class LockTests: XCTestCase {
         allowPrompts(8)
         let begin = app.buttons["Start mission"]
         XCTAssertTrue(begin.waitForExistence(timeout:50))
-        begin.tap()
+        startMission()
         solve()
         XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout:5))
         XCTAssertTrue(begin.waitForExistence(timeout:20),"ten idle seconds bring the alarm back")
         capture("idle")
-        begin.tap()
+        startMission()
         XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout:5))
         solve()
         XCTAssertTrue(app.staticTexts["How do you feel?"].waitForExistence(timeout:8))
