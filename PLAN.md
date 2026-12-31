@@ -38,7 +38,27 @@ Camera, motion, microphone, audio output and the Lock Screen cannot be checked b
 - [x] Alarm history feeding the wake-up score and reports, monthly report
 - [x] Names for saved barcodes; optional weather notification after getting up
 
+## 0.9 Pictures, sounds and look (`v0.9`)
+- [~] 108 drawings of our own: missions, scenes, habits, feelings, weather, sounds and nine alarm backgrounds (`scripts/art.py`)
+- [~] Pictures first on every screen, short labels, explanations behind an info button
+- [~] Each mission shows a short moving demonstration in its settings
+- [~] Light and dark look that follows the iPhone; sleep and ringing stay dark
+- [~] Public-domain recordings for 13 sleep loops and 12 alarm sounds, listed in `SOUNDS.md`; loops without a seam
+
+## 0.10 Waking up (`v0.10`)
+- [~] Sunrise while an alarm rings, with the screen getting brighter
+- [~] Smart wake-up: a soft start in a light moment up to 30 minutes early. The registered alarm is never moved
+- [~] Alarms for a single day; vacation for repeating alarms and habits
+- [~] Morning routine with picture steps, timers and reminders until it is finished
+
+## 0.11 Missions, streaks and backup (`v0.11`)
+- [~] Fast tapping, picture pairs, picture puzzle and colour trap
+- [~] Streak of mornings finished within ten minutes, and twelve badges
+- [~] Everything saved to one file and loaded again
+
 ## Needs an iPhone
+- [ ] How the new sounds sound. They were chosen by measurement, not by ear
+- [ ] Brightness of the sunrise, and one night with smart wake-up
 - [ ] Ringing screen appears at once when an alarm comes due with Daybreak open
 - [ ] Alarm with the phone locked, in silent mode and in a Focus
 - [ ] Volume hold, speaker output with headphones connected
