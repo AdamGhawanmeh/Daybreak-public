@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UIKit.UIGestureRecognizerSubclass
 import WakeCore
 
 private extension View {
@@ -48,20 +49,32 @@ struct Tapper: View {
         Task { try? await Task.sleep(for:.seconds(1.2)); race = TapRace(level:level); lost = false }
     }
 }
-/// Counts every finger that comes down. A SwiftUI tap gesture misses fingers that overlap.
+/// Counts every finger that comes down. A SwiftUI tap gesture misses fingers that overlap, and the scroll view around
+/// a mission keeps short touches from its views, so a recognizer counts them: it hears of each finger at once.
 private struct TapField: UIViewRepresentable {
     let tap: ()->Void
-    final class Field: UIView {
+    final class Fingers: UIGestureRecognizer {
         var tap: ()->Void = {}
-        override func touchesBegan(_ touches: Set<UITouch>,with event: UIEvent?) { for _ in touches { tap() } }
-        override func accessibilityActivate() -> Bool { tap(); return true }
+        private var down = Set<UITouch>()
+        override func touchesBegan(_ touches: Set<UITouch>,with event: UIEvent) { down.formUnion(touches); for _ in touches { tap() } }
+        override func touchesEnded(_ touches: Set<UITouch>,with event: UIEvent) { lift(touches) }
+        override func touchesCancelled(_ touches: Set<UITouch>,with event: UIEvent) { lift(touches) }
+        /// It never recognizes anything, so it takes no touch from others. It may only fail once every finger is up.
+        private func lift(_ touches: Set<UITouch>) { down.subtract(touches); if down.isEmpty { state = .failed } }
+        override func reset() { super.reset(); down = [] }
+        override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+    }
+    final class Field: UIView {
+        let fingers = Fingers()
+        override func accessibilityActivate() -> Bool { fingers.tap(); return true }
     }
     func makeUIView(context: Context) -> Field {
         let view = Field(); view.isMultipleTouchEnabled = true; view.backgroundColor = UIColor(Color.panel).withAlphaComponent(0.55); view.layer.cornerRadius = 26
+        view.fingers.cancelsTouchesInView = false; view.fingers.delaysTouchesEnded = false; view.addGestureRecognizer(view.fingers)
         view.isAccessibilityElement = true; view.accessibilityLabel = "Tap here"; view.accessibilityTraits = .button; view.accessibilityIdentifier = "tapfield"
         return view
     }
-    func updateUIView(_ view: Field,context: Context) { view.tap = tap }
+    func updateUIView(_ view: Field,context: Context) { view.fingers.tap = tap }
 }
 
 // MARK: Picture pairs
