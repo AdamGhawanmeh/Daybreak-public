@@ -132,7 +132,7 @@ struct Editor: View {
                     editing = nil
                 }
             }
-            #if targetEnvironment(simulator)
+            #if targetEnvironment(simulator) || PHONE_TEST
             .onReceive(NotificationCenter.default.publisher(for:.init("demo"))) { _ in picker = true }
             #endif
             .onChange(of:wallpaper) { _,pick in Task { await keep(pick) } }

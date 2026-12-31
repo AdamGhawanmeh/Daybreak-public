@@ -3,7 +3,7 @@ import Foundation
 /// Simulator only: writes once a second how often the app did what, and how long the main thread has not answered.
 /// `scripts/lock.sh` collects the file. On a phone this does nothing.
 enum Pulse {
-    #if targetEnvironment(simulator)
+    #if targetEnvironment(simulator) || PHONE_TEST
     private static let queue = DispatchQueue(label:"daybreak.pulse",qos:.userInteractive)
     private static let clock = DispatchSource.makeTimerSource(queue:queue)
     nonisolated(unsafe) private static var counts: [String:Int] = [:]

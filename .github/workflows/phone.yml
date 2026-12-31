@@ -1,0 +1,24 @@
+name: Phone test build
+on:
+  push:
+    branches: ["phone/**"]
+permissions:
+  contents: read
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  phone:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Build the test app and its runner
+        run: bash scripts/phone.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone
+          path: build/phone/
+          if-no-files-found: error
+          retention-days: 7

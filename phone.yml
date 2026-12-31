@@ -1,0 +1,21 @@
+# "Daybreak Test": a second app for automatic tests on a connected iPhone. It has its own alarms and data, so the
+# tests never touch the real app. PHONE_TEST adds the hooks that otherwise exist only in the simulator.
+include:
+  - project.yml
+targets:
+  Daybreak:
+    info:
+      path: build/App-Info.plist
+      properties:
+        CFBundleDisplayName: Daybreak Test
+        CFBundleURLTypes:REPLACE:
+          - CFBundleURLSchemes: [daybreaktest]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.adamghawanmeh.daybreak.test
+        INFOPLIST_KEY_CFBundleDisplayName: Daybreak Test
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PHONE_TEST"
+  DaybreakUITests:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.adamghawanmeh.daybreak.test.ui

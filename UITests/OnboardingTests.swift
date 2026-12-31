@@ -2,12 +2,14 @@ import XCTest
 
 /// Needs an app without alarms, so run it on a fresh install. Audio and real permission sheets still need a phone.
 final class OnboardingTests: XCTestCase {
-    let app = XCUIApplication()
+    let app = Phone.app
     let springboard = XCUIApplication(bundleIdentifier:"com.apple.springboard")
+    override func setUpWithError() throws { try Phone.choose(self) }
     override func setUp() { continueAfterFailure = false; app.launchArguments = ["-onboarding","YES"]; app.launchEnvironment["DAYBREAK_FRESH"] = "1" }
 
     private func capture(_ name: String) {
-        let shot = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+        let screen = XCUIScreen.main.screenshot(), shot = XCTAttachment(screenshot:screen)
+        Phone.keep(screen,name)
         shot.name = name; shot.lifetime = .keepAlways
         add(shot)
     }

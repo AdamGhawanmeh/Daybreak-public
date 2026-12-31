@@ -15,7 +15,7 @@ import UserNotifications
                 .tint(.dawn)
                 .task {
                     Conductor.shared.start()
-                    #if targetEnvironment(simulator)
+                    #if targetEnvironment(simulator) || PHONE_TEST
                     await store.seedFromEnvironment()
                     #endif
                     for await _ in AlarmManager.shared.alarmUpdates { Pulse.count("update"); store.refresh() } // Beats when something changed.
@@ -103,7 +103,7 @@ struct Dashboard: View {
             finished = false
         }
         .onChange(of:dark,initial:true) { Look.apply(look,dark:dark) }.onChange(of:look) { Look.apply(look,dark:dark) }
-        #if targetEnvironment(simulator)
+        #if targetEnvironment(simulator) || PHONE_TEST
         .sheet(isPresented:$sample) { DemoScreen() }
         .task {
             if let demo = ProcessInfo.processInfo.environment["DAYBREAK_DEMO"] {

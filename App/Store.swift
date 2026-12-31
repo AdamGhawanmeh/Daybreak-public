@@ -131,7 +131,7 @@ final class Database {
     private(set) var alerting = Set<UUID>()
     /// Alerts in the system that belong to no alarm. Reconciling should leave none.
     @Published private(set) var strays = 0
-    #if targetEnvironment(simulator)
+    #if targetEnvironment(simulator) || PHONE_TEST
     func limitForTesting(_ value: Int) { capacity = value }
     #endif
     /// Alerts chosen for registration by the last reconcile.
@@ -153,7 +153,7 @@ final class Database {
     private init() {
         do {
             let store = try Database()
-            #if targetEnvironment(simulator)
+            #if targetEnvironment(simulator) || PHONE_TEST
             // UI tests share one simulator, and some end with an alarm that is still ringing.
             if ProcessInfo.processInfo.environment["DAYBREAK_FRESH"] != nil {
                 try store.save(Ledger())

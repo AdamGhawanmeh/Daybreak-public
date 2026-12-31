@@ -1,5 +1,8 @@
 name: iOS
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches-ignore: ["phone/**"]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

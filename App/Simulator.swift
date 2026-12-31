@@ -1,4 +1,4 @@
-#if targetEnvironment(simulator)
+#if targetEnvironment(simulator) || PHONE_TEST
 import SwiftUI
 import WakeCore
 
@@ -131,7 +131,7 @@ struct DemoScreen: View {
 extension AlarmStore {
     /// The preview asked for by `scripts/smoke.sh`. Always nil on a phone.
     static var scene: String? {
-        #if targetEnvironment(simulator)
+        #if targetEnvironment(simulator) || PHONE_TEST
         ProcessInfo.processInfo.environment["DAYBREAK_DEMO"]
         #else
         nil

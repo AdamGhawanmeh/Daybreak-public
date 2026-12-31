@@ -19,6 +19,7 @@ with zipfile.ZipFile(ipa) as z:
     assert z.getinfo(root+"Assets.car").file_size > 2_000_000, "pictures missing"
     assert "audio" in info["UIBackgroundModes"], "background audio missing"
     assert [i["UIApplicationShortcutItemType"] for i in info["UIApplicationShortcutItems"]] == ["daybreak://add"], "quick action missing"
+    assert b"DAYBREAK_UNFINISHED" not in z.read(root+info["CFBundleExecutable"]), "test hooks packaged"
     names = z.namelist()
     def intents(folder):
         """App Intents that iOS will find in a bundle."""
