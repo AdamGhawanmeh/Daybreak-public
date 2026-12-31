@@ -58,6 +58,11 @@ final class LockTests: XCTestCase {
         if !found { let tree = XCTAttachment(string:springboard.debugDescription); tree.name = "springboard"; tree.lifetime = .keepAlways; add(tree) }
         return found
     }
+    /// Grids load their lower rows only when they come near.
+    private func reveal(_ element: XCUIElement) {
+        for _ in 0..<5 where !(element.exists && element.isHittable) { app.swipeUp() }
+        XCTAssertTrue(element.waitForExistence(timeout:5))
+    }
     private func solve() {
         let question = app.staticTexts["question"]
         XCTAssertTrue(question.waitForExistence(timeout:5))
@@ -211,6 +216,8 @@ final class LockTests: XCTestCase {
         for _ in 0..<3 where !app.buttons["Add mission"].isHittable { app.swipeUp() }
         app.buttons["Add mission"].tap()
         capture("missions")
+        XCTAssertTrue(app.navigationBars["Missions"].waitForExistence(timeout:5))
+        reveal(app.staticTexts["Memory"])
         app.staticTexts["Memory"].tap()
         XCTAssertTrue(app.buttons["Preview"].waitForExistence(timeout:5))
         capture("memory-settings")
