@@ -212,9 +212,10 @@ struct Typist: View {
         phrase = all[(Int(seed.uuid.0) + round) % all.count]
         self.pass = pass
     }
-    /// Curly quotes come from the keyboard, not from the user.
+    /// Curly quotes come from the keyboard, not from the user. Capitals do not count: waking up is hard enough.
     private static func plain(_ text: String) -> [Character] {
-        Array(text.replacingOccurrences(of:"’",with:"'").replacingOccurrences(of:"“",with:"\"").replacingOccurrences(of:"”",with:"\""))
+        let straight = text.replacingOccurrences(of:"’",with:"'").replacingOccurrences(of:"“",with:"\"").replacingOccurrences(of:"”",with:"\"")
+        return straight.map { Character($0.lowercased().count == 1 ? $0.lowercased() : String($0)) }
     }
     private var guide: AttributedString {
         let typed = Self.plain(input), wanted = Self.plain(phrase)
@@ -239,7 +240,7 @@ struct Typist: View {
             // The letters go straight into the sentence. The field below it only listens to the keyboard.
             Text(guide).font(.system(size:34,weight:.bold,design:.rounded)).multilineTextAlignment(.leading).minimumScaleFactor(0.6).frame(maxWidth:.infinity,alignment:.leading).accessibilityLabel(phrase)
                 .contentShape(Rectangle()).onTapGesture { focused = true }
-                .background { TextField("Type the sentence",text:$input).focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never).keyboardType(.asciiCapable)
+                .background { TextField("Type the sentence",text:$input).focused($focused).autocorrectionDisabled().textInputAutocapitalization(.sentences).keyboardType(.asciiCapable)
                     .foregroundStyle(.clear).tint(.clear).allowsHitTesting(false).accessibilityIdentifier("sentence").opacity(0.02) }
             Text(solved ? "Great!" : "\(min(input.count,phrase.count)) / \(phrase.count)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(solved ? Color.mint : .secondary).contentTransition(.numericText())
             Spacer(minLength:0)

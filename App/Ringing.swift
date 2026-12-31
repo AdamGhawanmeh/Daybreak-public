@@ -113,7 +113,11 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         let soft = phase == .gentle || (phase == .early && ringer.role != .off)
         if phase.isLocked || soft || ringer.role == .gentle || !sleep.usesAudio {
             let shares = !phase.isLocked && sleep.listens
-            ringer.apply(shares && handoff.role == .silent ? .off : handoff.role,for:a,shares:shares) // The microphone already keeps the app awake.
+            var role = shares && handoff.role == .silent ? .off : handoff.role // The microphone already keeps the app awake.
+            #if PHONE_TEST
+            if store.isolated { role = .off } // Demo screens on a real phone never make a sound.
+            #endif
+            ringer.apply(role,for:a,shares:shares)
         }
 
         if let a, phase.isLocked {

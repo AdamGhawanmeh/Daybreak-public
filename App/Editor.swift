@@ -75,7 +75,7 @@ struct Editor: View {
     var body: some View {
         NavigationStack {
             Form {
-                VStack(spacing:2) {
+                VStack(spacing:6) {
                     Ticking { now in
                         if let date = draft.next(after:now) { Text("Rings in \(until(date,from:now))").font(.footnote.weight(.semibold)).foregroundStyle(Color.dawn).contentTransition(.numericText()).accessibilityIdentifier("ringsIn").alignmentGuide(.listRowSeparatorLeading) { _ in 0 }.frame(maxWidth:.infinity) }
                         else { Text("This time has passed").font(.footnote.weight(.semibold)).foregroundStyle(Color.gold).frame(maxWidth:.infinity) }
