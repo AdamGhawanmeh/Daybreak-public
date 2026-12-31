@@ -290,7 +290,8 @@ final class LockTests: XCTestCase {
         capture("colours")
         let ink = String(word.label.split(separator:" ").last ?? "")
         app.buttons[ink].tap()
-        XCTAssertTrue(app.staticTexts["2 / 8"].waitForExistence(timeout:5),"the next round follows")
+        XCTAssertTrue(word.waitForNonExistence(timeout:5),"the right answer ends the preview, which is one round")
+        XCTAssertTrue(app.buttons["Add mission"].waitForExistence(timeout:5))
     }
     /// Every piece has to be on the screen, or nobody could solve it.
     func testPuzzle() {
@@ -347,6 +348,7 @@ final class LockTests: XCTestCase {
         replace.tap()
         XCTAssertTrue(app.staticTexts["Backup loaded."].waitForExistence(timeout:15))
         app.alerts.buttons["OK"].tap()
+        app.navigationBars.buttons.firstMatch.tap() // Back to the settings, which are read at the end.
         app.tabBars.buttons["Alarm"].tap()
         XCTAssertTrue(app.buttons["Options for Seeded alarm"].waitForExistence(timeout:5))
         XCTAssertEqual(count("strays"),0)
