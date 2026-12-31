@@ -1,3 +1,4 @@
+import Foundation
 #if targetEnvironment(simulator) || PHONE_TEST
 import SwiftUI
 import WakeCore
