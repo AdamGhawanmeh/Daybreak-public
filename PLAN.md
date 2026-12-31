@@ -6,7 +6,7 @@ two verified unsigned packages: `Daybreak.ipa` and `DaybreakWidgets.ipa`.
 Status: `[x]` finished, builds and passes the core and simulator tests, `[~]` written but not yet checked, `[ ]` open.
 Camera, motion, microphone, audio output and the Lock Screen cannot be checked by those tests. They are listed under "Needs an iPhone".
 
-## 0.5 (main)
+## 0.5
 - [x] Both packages built and verified (build 6)
 - [x] Freeze as an alarm came due with Daybreak open. In 0.5 the audio and AlarmKit calls ran on the main thread. The stalls measured since
   were the first use of the graphics and audio systems on overloaded test machines. Both now start at launch, and `testRingsOnScreenEveryTime`
