@@ -271,8 +271,8 @@ final class LockTests: XCTestCase {
         for _ in 0..<3 where !app.buttons["Add mission"].isHittable { app.swipeUp() }
         app.buttons["Add mission"].tap()
         let tile = app.staticTexts["Colour trap"]
-        XCTAssertTrue(tile.waitForExistence(timeout:5))
-        for _ in 0..<3 where !tile.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.navigationBars["Missions"].waitForExistence(timeout:5))
+        reveal(tile)
         tile.tap()
         XCTAssertTrue(app.buttons["Preview"].waitForExistence(timeout:5))
         app.buttons["Preview"].tap()
