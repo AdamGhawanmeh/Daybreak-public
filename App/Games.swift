@@ -24,7 +24,7 @@ struct Tapper: View {
                 Text("\(race.count)").font(.system(size:104,weight:.heavy,design:.rounded)).monospacedDigit().contentTransition(.numericText()).accessibilityIdentifier("taps")
                 ProgressView(value:share).tint(share < 1 ? Color.amber : .mint).scaleEffect(y:2.4).padding(.horizontal,30)
                 Spacer(minLength:0)
-            }.onChange(of:race.state(at:time.date)) { _,state in if state == .lost { fail() } }
+            }.padding(.top,24).padding(.bottom,214).onChange(of:race.state(at:time.date)) { _,state in if state == .lost { fail() } }
         }
         .overlay(alignment:.bottom) {
             // Several fingers count one by one.
@@ -141,7 +141,7 @@ struct Puzzler: View {
                         }.buttonStyle(.plain).offset(x:CGFloat(place % puzzle.width)*piece+gap/2,y:CGFloat(place/puzzle.width)*piece+gap/2).zIndex(puzzle.picked == place ? 1 : 0)
                         .accessibilityLabel("Piece \(n+1)").accessibilityValue(home ? "In place" : "At place \(place+1)").accessibilitySortPriority(Double(-place))
                     }
-                }.frame(width:side,height:side).opacity(showing ? 0 : 1)
+                }.frame(width:side,height:side,alignment:.topLeading).opacity(showing ? 0 : 1)
                 .background { if showing, let picture { Image(uiImage:picture).resizable() } }
                 .clipShape(RoundedRectangle(cornerRadius:12,style:.continuous))
             }.aspectRatio(1,contentMode:.fit).frame(maxWidth:380)

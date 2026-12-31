@@ -67,7 +67,7 @@ final class GameTests: XCTestCase {
     func streak(_ list: [WakeRecord], day: Double = 30) -> Streak { Streak(list, now: now.addingTimeInterval(day * 86400), calendar: utc) }
     func testStreak() {
         XCTAssertEqual(streak([]).current, 0)
-        let list = [record(0, 3), record(1, 10), record(4, 9, snoozes: 1), record(5, 2)]
+        let list = [record(0, 3), record(1, 10.9), record(4, 9, snoozes: 1), record(5, 2)]
         XCTAssertEqual(streak(list).current, 4, "days without an alarm do not count against it")
         XCTAssertEqual(streak(list + [record(6, 11)]).current, 0); XCTAssertEqual(streak(list + [record(6, 11), record(7, 1)]).best, 4)
         XCTAssertEqual(streak(list + [record(6, nil, .unfinished)]).current, 0); XCTAssertEqual(streak(list + [record(6, 1, .escaped)]).current, 0)

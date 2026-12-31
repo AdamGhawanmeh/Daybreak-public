@@ -2,7 +2,7 @@ import Foundation
 
 /// Mornings in a row on which every alarm was finished in time. Days without an alarm are passed over.
 public struct Streak: Equatable, Sendable {
-    /// Minutes from the first ring.
+    /// Whole minutes from the first ring, as the report shows them: 10 min 20 s are ten minutes.
     public static let limit = 10
     public private(set) var current = 0
     public private(set) var best = 0
@@ -12,7 +12,7 @@ public struct Streak: Equatable, Sendable {
     public init(_ records: [WakeRecord], now: Date, calendar: Calendar = .current) {
         for (day, list) in WakeDay.mornings(records, calendar: calendar) {
             // Snoozing at this moment. It counts once the time is up.
-            let open = list.contains { $0.outcome == .snoozed && now.timeIntervalSince($0.scheduled) < Double(Self.limit * 60) }
+            let open = list.contains { $0.outcome == .snoozed && Self.minutes(from: $0.scheduled, to: now) <= Self.limit }
             if !open { days[day] = list.allSatisfy(Self.inTime) }
         }
         for (_, good) in days.sorted(by: { $0.key < $1.key }) {
@@ -21,8 +21,9 @@ public struct Streak: Equatable, Sendable {
         }
     }
     static func inTime(_ r: WakeRecord) -> Bool {
-        r.outcome == .completed && r.finished.map { $0.timeIntervalSince(r.scheduled) <= Double(limit * 60) } == true
+        r.outcome == .completed && r.finished.map { minutes(from: r.scheduled, to: $0) <= limit } == true
     }
+    private static func minutes(from start: Date, to end: Date) -> Int { Int((end.timeIntervalSince(start) / 60).rounded(.down)) }
 }
 
 /// Things reached at least once. All of them follow from the history, so earlier mornings count.

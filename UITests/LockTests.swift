@@ -284,6 +284,20 @@ final class LockTests: XCTestCase {
         XCTAssertTrue(word.waitForNonExistence(timeout:5))
         XCTAssertTrue(app.buttons["Add mission"].firstMatch.exists)
     }
+    /// Every piece has to be on the screen, or nobody could solve it.
+    func testPuzzle() {
+        app.launchEnvironment["DAYBREAK_DEMO"] = "puzzle"
+        app.launch()
+        XCTAssertTrue(app.buttons["Piece 9"].waitForExistence(timeout:10))
+        for n in 1...9 { XCTAssertTrue(app.buttons["Piece \(n)"].isHittable,"piece \(n)") }
+        for n in 1...9 {
+            let piece = app.buttons["Piece \(n)"]
+            guard piece.value as? String != "In place" else { continue }
+            let other = app.buttons.matching(NSPredicate(format:"value == %@","At place \(n)")).firstMatch.label
+            piece.tap(); app.buttons[other].tap()
+        }
+        XCTAssertTrue(app.staticTexts["Done!"].waitForExistence(timeout:4))
+    }
     /// Saves a backup with the system's file page, deletes the alarm and brings it back.
     func testBackup() {
         app.launchEnvironment["DAYBREAK_SEED"] = "7200"
