@@ -569,7 +569,7 @@ struct NightDetail: View {
                     if let asleep = sum.asleep, report != .insufficient {
                         HStack(spacing:8) {
                             StatTile(title:"Asleep",value:span(minutes:asleep),note:length(asleep))
-                            StatTile(title:"To fall asleep",value:sum.latency.map { span(minutes:$0) } ?? "–",note:sum.latency == nil ? "No sleep found" : "Until the first calm spell")
+                            StatTile(title:"To fall asleep",value:sum.latency.map { span(minutes:$0) } ?? "–",note:sum.latency == nil ? "No sleep found" : "First calm spell")
                             StatTile(title:"Efficiency",value:sum.efficiency.map { "\($0)%" } ?? "–",note:sum.efficiencyGrade.map(grade) ?? "")
                         }
                     }
