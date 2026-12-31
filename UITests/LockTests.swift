@@ -370,6 +370,8 @@ final class LockTests: XCTestCase {
         start.tap()
         let banner = app.buttons["vacation"]
         XCTAssertTrue(banner.waitForExistence(timeout:5))
+        let warning = app.descendants(matching:.any).matching(NSPredicate(format:"label CONTAINS 'Incomplete'")).firstMatch
+        XCTAssertFalse(warning.exists,"the alarm is being registered again, which is no reason to warn")
         capture("on-vacation")
         XCTAssertGreaterThan(count("registered"),0,"today's alarm is before the vacation and still rings")
         XCTAssertEqual(count("strays"),0)

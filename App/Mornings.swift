@@ -43,7 +43,7 @@ extension AlarmStore {
             }
         } catch { message = error.localizedDescription; return }
         tick(now)
-        Task { await sync() }
+        Task.immediate { await sync() }
     }
 }
 

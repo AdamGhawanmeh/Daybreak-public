@@ -123,6 +123,7 @@ final class Database {
     @Published var busy = false
     /// True from a change until iOS was asked what it registered. Nothing is called incomplete before that.
     @Published private var settling = false
+    private var syncs = 0 // Syncs waiting or under way.
     @Published var registered = Set<UUID>()
     /// Deleted a moment ago. Their alerts are already cancelled, so undoing registers them again.
     @Published private(set) var removed: [Rule] = []
@@ -226,7 +227,7 @@ final class Database {
         } catch { message = error.localizedDescription; return }
         if ended.contains(where:{$0.0.id == active}) { active = nil; noticesUntil = .distantPast }
         clearNotifications(ended.map(\.0.id))
-        Task { await sync() }
+        Task.immediate { await sync() }
     }
     func tick(_ now: Date = Date()) {
         maintain(now)
@@ -250,8 +251,8 @@ final class Database {
     private func reload() async {
         guard !isolated else { return }
         Pulse.count("read")
-        let ready = !busy
-        defer { if ready && !busy && settling { settling = false } }
+        let ready = !busy && syncs == 0
+        defer { if ready && !busy && syncs == 0 && settling { settling = false } }
         do {
             let states = try await Offstage.states()
             guard !isolated else { return } // A preview began meanwhile.
@@ -319,10 +320,12 @@ final class Database {
     /// Matches the system to the ledger without asking for permission.
     func sync() async {
         EveningReminder.plan()
+        if !isolated { settling = true } // Until the next reading, a missing alert is only on its way.
+        syncs += 1
         await serial { [self] in
+            defer { syncs -= 1; refresh() }
             guard await Offstage.isAuthorized() else { return }
             do { try await reconcile() } catch { message = "\(error.localizedDescription) Check scheduled alerts and retry." }
-            refresh()
         }
     }
     private static let weekdays: [Locale.Weekday] = [.sunday,.monday,.tuesday,.wednesday,.thursday,.friday,.saturday]
