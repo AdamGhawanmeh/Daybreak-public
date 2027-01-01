@@ -346,7 +346,7 @@ final class Database {
         let tone = a.rule.backupAfter > 0 && !alert.isPrimary ? Tones.loudest : a.rule.tone
         let schedule: Alarm.Schedule = alert.isWeekly
             ? .relative(.init(time:.init(hour:a.rule.hour,minute:a.rule.minute),repeats:.weekly(a.rule.weekdays.sorted().map { Self.weekdays[$0-1] }))) : .fixed(s.date)
-        let config = AlarmManager.AlarmConfiguration.alarm(schedule:schedule,attributes:attributes,stopIntent:StopSignal(s.id),secondaryIntent:OpenMission(s.id),sound:Tones.alert(tone))
+        let config = AlarmManager.AlarmConfiguration.alarm(schedule:schedule,attributes:attributes,stopIntent:StopSignal(s.id),secondaryIntent:OpenMission(s.id),sound:alert.isSilent ? .named("Silence.wav") : Tones.alert(tone))
         _ = try await AlarmManager.shared.schedule(id:s.id,configuration:config)
     }
     private func promptCheck(_ a: Occurrence) {
@@ -490,6 +490,21 @@ extension AlarmStore {
             await apply(next)
         }
     }
+    /// Moments before the alarm, while the app is awake. The silent alert is registered before the loud one is withdrawn.
+    func takeOver(_ id: UUID) async {
+        await serial { [self] in
+            guard !isolated, let a = data.alarms.first(where:{$0.id == id}), let next = a.takenOver(at:Date()), let hush = next.hush else { return }
+            do {
+                try await register(.init(signal:hush,alarm:next,tier:.alarm,isPrimary:true,isSilent:true))
+                try update { ledger in
+                    guard let i = ledger.alarms.firstIndex(where:{$0.id == id}), ledger.alarms[i].due == next.due else { return }
+                    ledger.alarms[i].hush = hush; ledger.alarms[i].signals = next.signals
+                }
+                try await reconcile()
+            } catch { } // The loud alert is still registered.
+            refresh()
+        }
+    }
     private func apply(_ next: Backups) async {
         do {
             try put(next.occurrence,keeping:next.withdrawn)
@@ -514,7 +529,7 @@ extension AlarmStore {
     func depart(_ id: UUID, delay: TimeInterval = 10) async {
         await serial { [self] in
             guard let a = data.alarms.first(where:{$0.id == id}), let next = a.departed(at:Date(),delay:delay) else { return }
-            postNotices(next)
+            postNotices(next,silently:Conductor.shared.isHeard)
             do {
                 try update { ledger in
                     guard let i = ledger.alarms.firstIndex(where:{$0.id == id}) else { return }
@@ -535,7 +550,8 @@ extension AlarmStore {
         }
     }
     /// Safe to call while the process is ending: requests are handed to the system without waiting.
-    func postNotices(_ a: Occurrence) {
+    /// Without a sound while the app can be heard. If it stops, the loud backups of iOS follow.
+    func postNotices(_ a: Occurrence, silently: Bool = false) {
         guard !isolated else { return }
         let now = Date()
         noticesUntil = now.addingTimeInterval(Occurrence.noticeOffsets.last ?? 0)
@@ -543,7 +559,7 @@ extension AlarmStore {
             let content = UNMutableNotificationContent()
             content.title = "\(a.rule.name) is not finished"
             content.body = a.mission == .none ? "Open Daybreak to end the alarm." : "Open Daybreak and complete \(a.mission.name) to stop the alarm."
-            content.sound = UNNotificationSound(named:UNNotificationSoundName(Tones.file(a.rule.tone)))
+            if !silently { content.sound = UNNotificationSound(named:UNNotificationSoundName(Tones.file(a.rule.tone))) }
             content.threadIdentifier = a.id.uuidString
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:name,content:content,trigger:UNTimeIntervalNotificationTrigger(timeInterval:offset,repeats:false)))
         }
@@ -564,7 +580,9 @@ extension AlarmStore {
     func silenceSystemAlert(_ a: Occurrence) {
         guard !silencing else { return }
         silencing = true
-        let ids = a.alertIDs.intersection(alerting)
+        // In the background the silent alert stays: it is the alarm screen of a locked iPhone.
+        let ids = a.alertIDs.intersection(alerting).subtracting(UIApplication.shared.applicationState == .background ? [a.hush?.id].compactMap { $0 } : [])
+        guard !ids.isEmpty else { silencing = false; return }
         Pulse.count("silence")
         Task {
             for id in ids { await Offstage.end(id,sounding:true) }

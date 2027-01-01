@@ -13,11 +13,13 @@ def save(name, values, gain=1, rate=rate):
         out.setparams((1,2,rate,0,"NONE","not compressed"))
         out.writeframes(samples.tobytes())
 
-def alert(period, pitch):
-    for i in range(8*rate):
-        phase = i/rate % period
-        yield 0.48 * max(0,min(1,phase*90,(0.26-phase)*40)) * math.sin(tau*pitch*i/rate)
-plain = {"Pulse": lambda: alert(0.45,860), "Beacon": lambda: alert(1.1,540), "Silence": lambda: [0]*(3*rate//2)}
+def alert(period, pitch, beeps):
+    # Overtones between 2 and 4 kHz, where a phone speaker and the ear are strongest. Squeezed, so it stays loud all the way.
+    for i in range(round(8/period)*round(period*rate)):
+        phase, t = i/rate % period, tau*pitch*i/rate
+        gate = max(max(0,min(1,(phase-at)*200,(at+long-phase)*80)) for at, long in beeps)
+        yield 0.8 * gate * math.tanh(2.4*(0.55*math.sin(t) + 0.75*math.sin(3*t) + 0.35*math.sin(4*t)))
+plain = {"Pulse": lambda: alert(1,880,[(0,0.16),(0.24,0.16),(0.48,0.24)]), "Beacon": lambda: alert(0.5,1040,[(0,0.38)]), "Silence": lambda: [0]*(3*rate//2)}
 
 rng = random.Random(170)
 noise = rng.random

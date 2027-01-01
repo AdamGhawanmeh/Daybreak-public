@@ -156,6 +156,8 @@ public struct Occurrence: Identifiable, Codable, Sendable {
     public var upcoming: [Day]?
     /// One alert that iOS repeats on every scheduled weekday, in whatever time zone the phone is. Outlives the single days.
     public var weekly: UUID?
+    /// A silent alert in place of the first one. Registered moments before, when the app is awake and rings by itself.
+    public var hush: Signal?
     /// The time zone the dates were worked out in.
     public var zone: String?
     public var due: Date { signals[0].date }

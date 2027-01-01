@@ -38,6 +38,30 @@ final class RingingTests: XCTestCase {
         XCTAssertTrue(b.isMissed(at: at(1801)), "nobody is there: it ends after half an hour")
         XCTAssertNotNil(b.renewed(at: at(400)), "backups are refilled while it rings")
     }
+    func testTheAppTakesOverTheSound() throws {
+        let a = Occurrence(Rule(), at: due)
+        XCTAssertNil(a.takenOver(at: at(-13))); XCTAssertNil(a.takenOver(at: at(-1)), "too late to change anything safely")
+        let b = try XCTUnwrap(a.takenOver(at: at(-10))), hush = try XCTUnwrap(b.hush)
+        XCTAssertNil(b.takenOver(at: at(-9)))
+        XCTAssertEqual(b.due, due); XCTAssertEqual(hush.date, due)
+        let owned = Roster.owned([b], at: at(-9)), ranked = Roster.ranked([b], at: at(-9))
+        XCTAssertFalse(owned.contains(a.signals[0].id), "the loud alert is withdrawn")
+        XCTAssertTrue(owned.contains(hush.id)); XCTAssertEqual(b.mainAlert(at: at(-9)), hush.id)
+        XCTAssertEqual(ranked.first?.signal.id, hush.id); XCTAssertEqual(ranked.filter(\.isSilent).count, 1)
+        XCTAssertEqual(ranked.filter { !$0.isSilent }.map(\.signal.date).min(), at(15), "a loud one follows if the app does not ring")
+        XCTAssertTrue(b.alertIDs.contains(hush.id))
+        let c = try XCTUnwrap(b.renewed(at: at(1), margin: b.leaseMargin))
+        XCTAssertEqual(c.withdrawn.map(\.date), [at(15)], "an app that rings moves it back")
+    }
+    func testTakingOverKeepsTheWeeklyAlert() throws {
+        var rule = Rule(); rule.weekdays = Set(1...7)
+        let a = Occurrence(rule, at: due), b = try XCTUnwrap(a.takenOver(at: at(-10))), weekly = try XCTUnwrap(a.weekly)
+        XCTAssertFalse(Roster.owned([b], at: at(-9)).contains(weekly), "it would ring over the app today")
+        XCTAssertFalse(Roster.ranked([b], at: at(-9)).contains { $0.isWeekly })
+        XCTAssertTrue(Roster.owned([b], at: at(6)).contains(weekly), "but it returns for the next days")
+        XCTAssertTrue(Roster.ranked([b], at: at(6)).contains { $0.isWeekly })
+        XCTAssertNil(a.rolled(at: at(86400))?.hush, "the next day starts with a loud alert")
+    }
     func testAlarmSavedWithOneAlertGetsBackups() throws {
         var rule = Rule(); rule.missions = []
         var old = Occurrence(rule, at: due); old.signals = [old.signals[0]]
@@ -173,6 +197,7 @@ final class RingingTests: XCTestCase {
         }
         XCTAssertEqual(decide(), .init(shouldPlay: true, nextCheck: 10), "at once, not after a delay iOS does not grant")
         XCTAssertEqual(decide(due: 4), .init(shouldPlay: true, nextCheck: 4))
+        XCTAssertEqual(decide(due: 13), .init(shouldPlay: true, nextCheck: 3), "in time for the takeover")
         XCTAssertEqual(decide(due: nil), .init(shouldPlay: false, nextCheck: nil))
         XCTAssertTrue(decide(due: 40 * 3600).shouldPlay, "a suspended app would not wake up in time")
         XCTAssertFalse(decide(battery: 0.04).shouldPlay)

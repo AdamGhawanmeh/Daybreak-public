@@ -24,7 +24,7 @@ nonisolated(unsafe) private var graphics: MTLDevice?
     private let screen = ScreenLight()
     private var foreground = false
     private var timer: Timer?
-    private var renewing = false
+    private var renewing = false, takingOver = false
     private var started = false
     private var soon = false
     /// Time iOS grants in the background. Renewed on every beat, so the app is never suspended between two silent sounds.
@@ -101,6 +101,8 @@ nonisolated(unsafe) private var graphics: MTLDevice?
             if id != .invalid { app.endBackgroundTask(id); id = .invalid }
         }
     }
+    /// The app itself is ringing, at a volume that can be heard.
+    var isHeard: Bool { ringer.role == .ring && ringer.isCovering }
     /// For answers from the audio system, which can come in quick succession.
     func beatSoon() {
         guard !soon else { return }
@@ -132,8 +134,9 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         handoff.foreground = foreground
         handoff.hushMissions = UserDefaults.standard.object(forKey:"hushMissions") as? Bool ?? true
         handoff.keepAlive = keep.shouldPlay
-        // The ring volume of the phone can be very low. After fifteen seconds the app joins in at the volume of the alarm.
-        handoff.systemAlert = alert && now.timeIntervalSince(alertSince ?? now) < 15
+        // Without a takeover iOS rings first, at the ring volume of the phone, which can be very low. After fifteen seconds the app
+        // takes its place at the volume of the alarm. A late loud alert never silences an app that is already ringing.
+        handoff.systemAlert = alert && !(ringer.role == .ring && ringer.isPlaying) && now.timeIntervalSince(alertSince ?? now) < 15
         // Sleep sounds and recordings own the session and already keep the app awake.
         let soft = phase == .gentle || (phase == .early && ringer.role != .off)
         if phase.isLocked || soft || ringer.role == .gentle || !sleep.usesAudio {
@@ -146,15 +149,22 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         }
 
         if let a, phase.isLocked {
-            if foreground, ringer.isCovering, !a.alertIDs.isDisjoint(with:store.alerting) { store.silenceSystemAlert(a) }
+            if foreground ? ringer.isCovering : isHeard, !a.alertIDs.isDisjoint(with:store.alerting) { store.silenceSystemAlert(a) }
             renew(a)
-            if !foreground, !alert, now > store.noticesUntil { store.postNotices(a) }
+            let shown = a.hush.map { store.alerting.contains($0.id) || now.timeIntervalSince(a.due) < 4 } ?? false
+            if !foreground, !alert, !shown, now > store.noticesUntil { store.postNotices(a,silently:isHeard) }
+        }
+        if !foreground, keep.shouldPlay, !takingOver, let next = store.data.alarms.first(where:{ $0.takenOver(at:now) != nil }) {
+            takingOver = true
+            Task { await store.takeOver(next.id); takingOver = false }
         }
         plan(phase.isLocked ? 1 : phase == .gentle ? min(5,keep.nextCheck ?? 5) : keep.nextCheck)
     }
     private func systemAlert(_ a: Occurrence) -> Bool {
-        guard a.alertIDs.isDisjoint(with:store.alerting) else { return true }
+        // A silent alert leaves the sound to the app.
+        guard a.alertIDs.subtracting([a.hush?.id].compactMap { $0 }).isDisjoint(with:store.alerting) else { return true }
         return a.signals.enumerated().contains { i,s in
+            guard i > 0 || a.hush == nil else { return false }
             let age = now.timeIntervalSince(s.date)
             return age >= 0 && age < 4 && s.date > store.silenced && store.registered.contains(i == 0 ? a.mainAlert(at:now) : s.id)
         }
@@ -168,9 +178,9 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         if sleep.feelsMovement || sleep.listens { due = min(due ?? .infinity,3600) }
         return KeepAlivePolicy().decide(untilDue:due,battery:device.batteryLevel < 0 ? nil : Double(device.batteryLevel),charging:device.batteryState == .charging || device.batteryState == .full)
     }
-    /// Backups only move back while the app is open and can be heard. Otherwise they fire on time and are refilled.
+    /// Backups only move back while the app can be heard. Otherwise they fire on time and are refilled.
     private func renew(_ a: Occurrence) {
-        let covering = foreground && ringer.isCovering
+        let covering = foreground ? ringer.isCovering : isHeard
         guard !renewing, now >= store.renewAfter, a.renewed(at:now,margin:covering ? a.leaseMargin : 0) != nil else { return }
         renewing = true
         Task {

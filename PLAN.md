@@ -63,6 +63,8 @@ Camera, motion, microphone, audio output and the Lock Screen cannot be checked b
 On 1 January 2027 a 9:30 alarm without a mission did not wake its owner. The phone's log: iOS rang for twelve seconds, then the volume button ended the alert. Daybreak was suspended, and the action behind the Stop button never ran because it first had to open the app on a locked iPhone.
 - [~] Stays awake from the moment it leaves the screen until the alarm: background time at once, then a short silent sound every ten seconds, however far away the alarm is. Before, iOS suspended the app first
 - [~] Stop on the system alert, or a side button, no longer ends an alarm. The action runs on a locked iPhone, Daybreak rings on at the volume of the alarm, and another system alert follows
+- [~] One sound: ten seconds before the alarm the iOS alert is replaced by a silent one, and the app rings. A loud alert follows after fifteen seconds if it does not
+- [~] Pulse and Beacon are louder. Beacon is the louder backup sound and was the quietest of all
 - [~] Alarms without a mission have backups too. They end after half an hour if nobody is there
 - [~] A note when Daybreak is closed in the app switcher while an alarm is set
 

@@ -86,6 +86,22 @@ extension Occurrence {
         return Backups(occurrence: next, withdrawn: withdrawn)
     }
 
+    /// How long before the alarm the app takes over the sound. Longer than the pause between two silent sounds.
+    public static let takeover: TimeInterval = 12
+    /// The app is awake and will ring by itself, so iOS shows its alert without a sound: two sounds at once are hard to bear.
+    /// A loud alert follows fifteen seconds later. It is only heard when the app, against expectation, does not ring.
+    public func takenOver(at now: Date) -> Occurrence? {
+        let left = due.timeIntervalSince(now)
+        guard rule.enabled, hush == nil, rule.retrySeconds > 0, left >= 2, left <= Self.takeover else { return nil }
+        var next = self
+        next.hush = Signal(due)
+        let net = due.addingTimeInterval(15)
+        if !signals.contains(where: { $0.date > due && $0.date <= net }) {
+            next.signals = [signals[0]] + (signals.dropFirst() + [Signal(net, relay: true)]).sorted { $0.date < $1.date }
+        }
+        return next
+    }
+
     /// Leaving the app, or stopping the system alert, before the alarm is finished: count it and pull one alert in close.
     public func departed(at now: Date, delay: TimeInterval = 10) -> Occurrence? {
         guard phase(at: now).isLocked else { return nil }
@@ -180,6 +196,7 @@ public struct KeepAlivePolicy: Sendable {
     public func decide(untilDue: TimeInterval?, battery: Double?, charging: Bool) -> Decision {
         guard let untilDue else { return Decision(shouldPlay: false, nextCheck: nil) }
         if let battery, battery < lowBattery, !charging, untilDue > 600 { return Decision(shouldPlay: false, nextCheck: nil) }
-        return Decision(shouldPlay: true, nextCheck: min(pulse, max(0.05, untilDue)))
+        // One look falls exactly ten seconds before the alarm, for the takeover.
+        return Decision(shouldPlay: true, nextCheck: max(0.05, min(pulse, untilDue > pulse + 0.5 ? untilDue - pulse : untilDue)))
     }
 }

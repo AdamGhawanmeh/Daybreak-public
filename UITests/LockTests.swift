@@ -156,6 +156,10 @@ final class LockTests: XCTestCase {
         XCTAssertTrue(app.buttons["Dismiss"].waitForExistence(timeout:10),"it goes on ringing until it is dismissed in Daybreak")
         app.buttons["Dismiss"].tap()
         XCTAssertTrue(app.staticTexts["Make the bed"].waitForExistence(timeout:10))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Finish"].waitForExistence(timeout:5))
+        app.buttons["Finish"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout:8))
         expectSignals(0,"nothing is left to ring")
     }
 

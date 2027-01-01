@@ -86,9 +86,11 @@ extension Occurrence {
     /// Whether `due` is a scheduled time, not a snooze or a Wake Up Check.
     var isRegular: Bool { !checking && snoozes == 0 }
     /// The alert that must exist for this alarm to ring.
-    public func mainAlert(at now: Date) -> UUID { repeatsWeekly(at: now) && isRegular ? weekly! : signals[0].id }
+    public func mainAlert(at now: Date) -> UUID { if let hush { return hush.id }; return repeatsWeekly(at: now) && isRegular ? weekly! : signals[0].id }
     /// Every alert of the day being answered, for recognising one that is sounding.
-    public var alertIDs: Set<UUID> { Set(signals.map(\.id)).union([weekly].compactMap { $0 }) }
+    public var alertIDs: Set<UUID> { Set(signals.map(\.id)).union([weekly, hush?.id].compactMap { $0 }) }
+    /// Withdrawn for today because a silent alert stands in for it. Comes back for the following weeks.
+    func restsWeekly(at now: Date) -> Bool { hush != nil && now < due.addingTimeInterval(5) }
 
     /// Clock times stay clock times. After a move to another time zone the dates are worked out again.
     public func rezoned(at now: Date, calendar: Calendar = .current) -> Occurrence? {
@@ -155,12 +157,18 @@ public enum Roster {
         public var isPrimary: Bool
         /// Registered once for all scheduled weekdays.
         public var isWeekly = false
+        /// The app plays the sound. iOS only shows the alert.
+        public var isSilent = false
+        public init(signal: Signal, alarm: Occurrence, tier: Tier, isPrimary: Bool, isWeekly: Bool = false, isSilent: Bool = false) {
+            self.signal = signal; self.alarm = alarm; self.tier = tier; self.isPrimary = isPrimary; self.isWeekly = isWeekly; self.isSilent = isSilent
+        }
     }
 
     /// Every alert that may exist in the system. Anything else is a stray.
     public static func owned(_ alarms: [Occurrence], at now: Date) -> Set<UUID> {
         Set(alarms.filter(\.rule.enabled).flatMap { a in
-            (a.signals + (a.upcoming ?? []).flatMap(\.signals)).map(\.id) + (a.repeatsWeekly(at: now) ? [a.weekly!] : [])
+            (a.signals.dropFirst(a.hush == nil ? 0 : 1) + [a.hush].compactMap { $0 } + (a.upcoming ?? []).flatMap(\.signals)).map(\.id)
+                + (a.repeatsWeekly(at: now) && !a.restsWeekly(at: now) ? [a.weekly!] : [])
         })
     }
     /// Future alerts, most important first.
@@ -168,10 +176,11 @@ public enum Roster {
         var result: [Alert] = []
         for a in alarms where a.rule.enabled {
             let answering = a.phase(at: now).isLocked, weekly = a.repeatsWeekly(at: now)
-            if weekly, let date = a.rule.next(after: now, calendar: calendar) {
+            if let hush = a.hush { result.append(Alert(signal: hush, alarm: a, tier: .alarm, isPrimary: true, isSilent: true)) }
+            if weekly, !a.restsWeekly(at: now), let date = a.rule.next(after: now, calendar: calendar) {
                 result.append(Alert(signal: Signal(date, id: a.weekly!), alarm: a, tier: answering || !a.isRegular ? .nextDay : .alarm, isPrimary: true, isWeekly: true))
             }
-            for (i, signal) in a.signals.enumerated() where i > 0 || !weekly || !a.isRegular {
+            for (i, signal) in a.signals.enumerated() where i > 0 || (a.hush == nil && (!weekly || !a.isRegular)) {
                 let tier: Tier = signal.reserve == true ? (answering ? .answeringReserve : .reserve) : answering ? .answering : i == 0 ? .alarm : .retry
                 result.append(Alert(signal: signal, alarm: a, tier: tier, isPrimary: i == 0))
             }
