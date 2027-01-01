@@ -63,9 +63,13 @@ extension Occurrence {
     /// Backups closer than this are pushed back while the app itself is audibly ringing.
     public var leaseMargin: TimeInterval { min(15, Double(rule.retrySeconds) / 3) }
 
+    /// How soon iOS rings when an app that was ringing in the background is gone.
+    public static let net: TimeInterval = 25
+
     /// Keeps `retryCount` quick alerts and a sparse reserve ahead of an unfinished alarm. With a margin this acts as a
     /// dead-man's switch: the nearest alert keeps moving while the app runs, and fires on its own if the app is closed.
-    public func renewed(at now: Date, margin: TimeInterval = 0) -> Backups? {
+    /// `net` keeps one more alert within that time, for an app that rings in the background and could be closed by iOS.
+    public func renewed(at now: Date, margin: TimeInterval = 0, net: TimeInterval? = nil) -> Backups? {
         guard phase(at: now).isLocked, rule.retrySeconds > 0 else { return nil }
         let retry = Double(rule.retrySeconds)
         let pending = signals.dropFirst().filter { $0.date > now }.sorted { $0.date < $1.date }
@@ -78,6 +82,7 @@ extension Occurrence {
         let crowded = far.filter { $0.date < edge }
         var reserve = Array(far.dropFirst(crowded.count))
         reserve += Self.reserves(rule, after: reserve.last?.date ?? kept.last?.date ?? now, count: Self.reserveCount - reserve.count)
+        if let net, !kept.contains(where: { $0.date.timeIntervalSince(now) <= net }) { kept.insert(Signal(now.addingTimeInterval(net), relay: true), at: 0) }
         let withdrawn = close + crowded
         guard !withdrawn.isEmpty || kept.count + reserve.count > pending.count else { return nil }
         var next = self

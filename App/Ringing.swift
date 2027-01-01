@@ -187,10 +187,11 @@ nonisolated(unsafe) private var graphics: MTLDevice?
     /// Backups only move back while the app can be heard. Otherwise they fire on time and are refilled.
     private func renew(_ a: Occurrence) {
         let covering = foreground ? ringer.isCovering : isHeard
-        guard !renewing, now >= store.renewAfter, a.renewed(at:now,margin:covering ? a.leaseMargin : 0) != nil else { return }
+        let net = covering && !foreground ? Occurrence.net : nil
+        guard !renewing, now >= store.renewAfter, a.renewed(at:now,margin:covering ? a.leaseMargin : 0,net:net) != nil else { return }
         renewing = true
         Task {
-            await store.renew(a.id) { covering ? $0.leaseMargin : 0 }
+            await store.renew(a.id,net:net) { covering ? $0.leaseMargin : 0 }
             renewing = false
         }
     }

@@ -66,6 +66,7 @@ On 1 January 2027 a 9:30 alarm without a mission did not wake its owner. The pho
 - [~] One sound: ten seconds before the alarm the iOS alert is replaced by a silent one, and the app rings. A loud alert follows after fifteen seconds if it does not
 - [~] Pulse and Beacon are louder. Beacon is the louder backup sound and was the quietest of all
 - [~] The alarm stays on the speaker while headphones are connected: one audio category from the first to the last sound, the same player after an interruption. The volume is only raised on the speaker, never in headphones
+- [~] While Daybreak rings in the background, an iOS alert always waits at most 25 seconds away, in case iOS closes the app
 - [~] Alarms without a mission have backups too. They end after half an hour if nobody is there
 - [~] A note when Daybreak is closed in the app switcher while an alarm is set
 

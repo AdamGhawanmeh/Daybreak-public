@@ -53,6 +53,18 @@ final class RingingTests: XCTestCase {
         let c = try XCTUnwrap(b.renewed(at: at(1), margin: b.leaseMargin))
         XCTAssertEqual(c.withdrawn.map(\.date), [at(15)], "an app that rings moves it back")
     }
+    func testAnAppClosedWhileRingingIsFollowedByAnAlert() throws {
+        var rule = Rule(); rule.retrySeconds = 300
+        var a = try XCTUnwrap(Occurrence(rule, at: due).takenOver(at: at(-10)))
+        // Rings in the background for four minutes. Whenever the app disappears, iOS takes over soon.
+        for second in 0..<240 {
+            if let next = a.renewed(at: at(Double(second)), margin: a.leaseMargin, net: Occurrence.net) { a = next.occurrence }
+            let wait = try XCTUnwrap(a.signals.map { $0.date.timeIntervalSince(at(Double(second))) }.filter { $0 > 0 }.min())
+            XCTAssertTrue(wait > a.leaseMargin && wait <= Occurrence.net, "\(second): \(wait)")
+        }
+        XCTAssertLessThan(a.signals.filter { $0.date > at(239) }.count, 16, "they do not pile up")
+        XCTAssertFalse(try XCTUnwrap(a.returned(at: at(240))).occurrence.signals.contains { $0.relay == true && $0.date > at(240) })
+    }
     func testTakingOverKeepsTheWeeklyAlert() throws {
         var rule = Rule(); rule.weekdays = Set(1...7)
         let a = Occurrence(rule, at: due), b = try XCTUnwrap(a.takenOver(at: at(-10))), weekly = try XCTUnwrap(a.weekly)

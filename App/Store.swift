@@ -484,9 +484,9 @@ extension AlarmStore {
     static func notices(_ id: UUID) -> [String] { Occurrence.noticeOffsets.indices.map { "\(id)-fallback-\($0)" } }
 
     /// Moves or refills backups. New alerts are registered before old ones are cancelled.
-    func renew(_ id: UUID, margin: @escaping (Occurrence)->TimeInterval) async {
+    func renew(_ id: UUID, net: TimeInterval?, margin: @escaping (Occurrence)->TimeInterval) async {
         await serial { [self] in
-            guard let a = data.alarms.first(where:{$0.id == id}), let next = a.renewed(at:Date(),margin:margin(a)) else { return }
+            guard let a = data.alarms.first(where:{$0.id == id}), let next = a.renewed(at:Date(),margin:margin(a),net:net) else { return }
             await apply(next)
         }
     }

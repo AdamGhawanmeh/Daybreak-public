@@ -96,9 +96,13 @@ final class LockTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout:5))
 
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(waitForSystemAlert(25),"leaving brings a system alert within seconds")
+        Thread.sleep(forTimeInterval:12) // Daybreak rings on by itself.
         capture("after-leaving")
-        app.activate()
+        app.terminate()
+        XCTAssertTrue(waitForSystemAlert(45),"without the app, iOS rings within seconds")
+        capture("after-closing")
+        app.launchEnvironment = [:]
+        app.launch()
         XCTAssertTrue(app.staticTexts["2 / 2"].waitForExistence(timeout:5),"progress and lock survive the background")
         XCTAssertFalse(app.tabBars.buttons["Alarm"].exists && app.tabBars.buttons["Alarm"].isHittable)
         capture("resumed")
