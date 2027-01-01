@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import SQLite3
+import ActivityKit
 import AlarmKit
 import AppIntents
 import UserNotifications
@@ -336,6 +337,13 @@ final class Database {
         }
     }
     private static let weekdays: [Locale.Weekday] = [.sunday,.monday,.tuesday,.wednesday,.thursday,.friday,.saturday]
+    private static var silence: AlertConfiguration.AlertSound {
+        #if targetEnvironment(simulator)
+        .default // The Home Screen of the simulator crashes on a sound file while an app is playing. An iPhone does not.
+        #else
+        .named("Silence.wav")
+        #endif
+    }
     private func register(_ alert: Roster.Alert) async throws {
         let a = alert.alarm, s = alert.signal
         let presentation = AlarmPresentation.Alert(title:"\(a.rule.label)",
@@ -346,7 +354,7 @@ final class Database {
         let tone = a.rule.backupAfter > 0 && !alert.isPrimary ? Tones.loudest : a.rule.tone
         let schedule: Alarm.Schedule = alert.isWeekly
             ? .relative(.init(time:.init(hour:a.rule.hour,minute:a.rule.minute),repeats:.weekly(a.rule.weekdays.sorted().map { Self.weekdays[$0-1] }))) : .fixed(s.date)
-        let config = AlarmManager.AlarmConfiguration.alarm(schedule:schedule,attributes:attributes,stopIntent:StopSignal(s.id),secondaryIntent:OpenMission(s.id),sound:alert.isSilent ? .named("Silence.wav") : Tones.alert(tone))
+        let config = AlarmManager.AlarmConfiguration.alarm(schedule:schedule,attributes:attributes,stopIntent:StopSignal(s.id),secondaryIntent:OpenMission(s.id),sound:alert.isSilent ? Self.silence : Tones.alert(tone))
         _ = try await AlarmManager.shared.schedule(id:s.id,configuration:config)
     }
     private func promptCheck(_ a: Occurrence) {
