@@ -81,7 +81,7 @@ struct SettingsPage: View {
                     LabeledContent("Registered signals",value:String(store.registered.count)).accessibilityElement(children:.combine).accessibilityIdentifier("registered")
                     LabeledContent("Unmatched signals",value:String(store.strays)).accessibilityElement(children:.combine).accessibilityIdentifier("strays")
                     Button("Verify and retry schedules",systemImage:"arrow.clockwise"){Task{await store.repair()}}.disabled(store.busy)
-                } header: { InfoHeader("Alarm delivery","Staying ready plays silence when an alarm is due within 12 hours, so Daybreak can keep ringing after a system alert is stopped. It uses some battery and pauses below 15% unless charging. A new repeat interval applies to new alarms.") }.listRowBackground(Color.panel)
+                } header: { InfoHeader("Alarm delivery","Staying ready plays a silent sound every ten seconds while an alarm is on. Only then can Daybreak ring by itself, at the volume of the alarm, until you finish it in the app. It uses some battery and pauses below 5% unless charging. Leave Daybreak open in the app switcher. A new repeat interval applies to new alarms.") }.listRowBackground(Color.panel)
                 Section {
                     RowLabel("Everything stays on this iPhone","hand.raised.fill",.blue)
                     NavigationLink { BackupPage() } label: { RowLabel("Backup","externaldrive.fill",.orange) }
@@ -140,7 +140,7 @@ private struct ReliabilityTips: View {
         ("hand.raised.fill","Do not swipe Daybreak away","A closed app cannot keep ringing or notice that a mission was abandoned. System alerts still arrive."),
         ("moon.fill","Focus and Silent Mode","System alerts break through both. Allow Daybreak’s notifications in your sleep Focus so reminders arrive too."),
         ("hourglass","Screen Time","Add Daybreak to Always Allowed, otherwise Downtime blocks it in the morning."),
-        ("battery.75percent","Battery","Charge at night. Staying ready pauses below 15% unless the iPhone is charging."),
+        ("battery.75percent","Battery","Charge at night. Staying ready pauses below 5% unless the iPhone is charging."),
         ("trash.slash.fill","Keep yourself from deleting it","In Screen Time, open Content & Privacy Restrictions and set deleting apps to Don’t Allow. An app cannot do this for you.")
     ]
     var body: some View {

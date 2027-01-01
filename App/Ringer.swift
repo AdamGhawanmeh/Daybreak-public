@@ -31,23 +31,34 @@ enum Offstage {
     /// What the audio system reported after the last order.
     private var sounding = AudioRole?.none
     private var loudness: Float = 0
+    /// Readings in a row with the built-in speaker as the output. Just after a change iOS can still report the volume of the headphones.
+    private var onSpeaker = 0
+    nonisolated static var wantsSpeaker: Bool { UserDefaults.standard.object(forKey:"useSpeaker") as? Bool ?? true }
     private let speaker = Speaker()
     private let volume = VolumeHold()
     private var waiting: Speaker.Order?
     private var busy = false
 
     var isPlaying: Bool { sounding != nil }
-    /// The app itself holds the user's attention, so system alerts can wait. Muted media volume means it does not.
-    var isCovering: Bool { sounding == .hushed || ((sounding == .ring || sounding == .mission) && loudness >= 0.2) }
+    /// The app itself holds the user's attention, so system alerts can wait. Muted media volume means it does not,
+    /// and neither does an alarm that went to headphones against the setting.
+    var isCovering: Bool { sounding == .hushed || ((sounding == .ring || sounding == .mission) && loudness >= 0.2 && (onSpeaker > 0 || !Self.wantsSpeaker)) }
 
     /// `shares` leaves the audio session to the microphone of a sleep recording.
     func apply(_ next: AudioRole, for a: Occurrence?, shares: Bool = false) {
         role = next
         waiting = Speaker.Order(role:next,occurrence:a?.id,rule:a?.rule,shares:shares)
-        pump()
-        if (next == .ring || next == .mission), let a, UserDefaults.standard.object(forKey:"keepVolume") as? Bool ?? true {
-            if isPlaying { volume.hold(Float(a.rule.volume),current:loudness) }
-        } else if next != .hushed { volume.release() }
+        guard volume.isHeld, ![.ring,.mission,.hushed].contains(next) else { return pump() }
+        // Each output has its own volume. The old one goes back while the speaker is still the output, and in silence.
+        Offstage.audio.async { [speaker] in speaker.stop() }
+        volume.release(onSpeaker:onSpeaker > 0)
+        Task { try? await Task.sleep(for:.milliseconds(300)); pump() }
+    }
+    /// Only ever for the built-in speaker. Full volume in headphones could hurt someone.
+    private func raise(for order: Speaker.Order) {
+        guard role == .ring || role == .mission, isPlaying, onSpeaker >= 2, let rule = order.rule,
+              UserDefaults.standard.object(forKey:"keepVolume") as? Bool ?? true else { return }
+        volume.hold(Float(rule.volume),current:loudness)
     }
     func reset() { Offstage.audio.async { [speaker] in speaker.reset() } }
     func warmUp() { Offstage.audio.async { [speaker] in speaker.warmUp() } }
@@ -56,14 +67,16 @@ enum Offstage {
         guard !busy, let order = waiting else { return }
         waiting = nil; busy = true
         Offstage.audio.async { [speaker] in
-            let (playing,volume) = speaker.run(order)
+            let (playing,volume,isSpeaker) = speaker.run(order)
             Task { @MainActor in
                 let before = (self.isPlaying,self.isCovering)
                 self.sounding = playing ? order.role : nil
                 self.loudness = volume
+                self.onSpeaker = playing && isSpeaker ? self.onSpeaker + 1 : 0
                 self.busy = false
+                self.raise(for:order)
                 self.pump()
-                if before != (self.isPlaying,self.isCovering) { Conductor.shared.beatSoon() }
+                if before != (self.isPlaying,self.isCovering) || self.onSpeaker == 1 && order.role != .silent { Conductor.shared.beatSoon() }
             }
         }
     }
@@ -82,7 +95,7 @@ private final class Speaker: @unchecked Sendable {
     private var began = Date.distantPast
     private var isPlaying: Bool { player?.isPlaying == true }
 
-    func run(_ order: Order) -> (Bool,Float) {
+    func run(_ order: Order) -> (playing: Bool, volume: Float, speaker: Bool) {
         let previous = role
         role = order.role
         switch order.role {
@@ -113,6 +126,8 @@ private final class Speaker: @unchecked Sendable {
             let full: Float = role == .ring ? 1 : role == .hushed ? 0 : 0.45
             // The rise goes on where it was, also after a mission was left alone.
             let rise = max(0,Double(loud ? 0 : rule.gentleSeconds) - now.timeIntervalSince(began))
+            if source == tone, !isPlaying { resume(); player?.setVolume(full,fadeDuration:role == .ring && rise > 1 ? rise : 0.6) }
+            if isPlaying { stayOnSpeaker() }
             if source != tone || !isPlaying {
                 load(Tones.url(tone),name:tone,options:.duckOthers,volume:role == .hushed ? 0 : 0.05)
                 player?.setVolume(full,fadeDuration:rise > 1 ? rise : 1)
@@ -122,9 +137,33 @@ private final class Speaker: @unchecked Sendable {
             if rule.vibrate { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
             if words { speak(rule,at:now) }
         }
-        return (isPlaying,isPlaying ? AVAudioSession.sharedInstance().outputVolume : 0)
+        return (isPlaying,isPlaying ? AVAudioSession.sharedInstance().outputVolume : 0,Self.isOnSpeaker)
     }
     func reset() { player = nil; source = "" }
+    func stop() { player?.stop(); reset() }
+    private static var isOnSpeaker: Bool {
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        return !outputs.isEmpty && outputs.allSatisfy { $0.portType == .builtInSpeaker }
+    }
+    /// The alarm screen of iOS interrupts the sound once. The same player goes on, so the output stays what it was.
+    private func resume() {
+        do { try activate(.duckOthers,alarm:true); player?.play() } catch { reset() }
+    }
+    /// Headphones can connect, or iOS can choose them, while the alarm rings.
+    private func stayOnSpeaker() {
+        guard Ringer.wantsSpeaker, !Self.isOnSpeaker else { return }
+        try? activate(.duckOthers,alarm:true)
+    }
+    /// An alarm keeps one category from its first to its last sound. It names no Bluetooth option, so headphones are not
+    /// even a choice for iOS. Passing through `.playback` would send the sound to them each time.
+    private func activate(_ options: AVAudioSession.CategoryOptions, alarm: Bool) throws {
+        let session = AVAudioSession.sharedInstance(), speaker = alarm && Ringer.wantsSpeaker
+        let category: AVAudioSession.Category = speaker ? .playAndRecord : .playback
+        let options = speaker ? options.union([.mixWithOthers,.defaultToSpeaker]) : options
+        if session.category != category || session.categoryOptions != options { try session.setCategory(category,options:options) }
+        try session.setActive(true)
+        if speaker, !Self.isOnSpeaker { try session.overrideOutputAudioPort(.speaker) }
+    }
     /// The first sound makes iOS load its audio parts, which can hold up every thread of the app. Silent, and other apps keep playing.
     func warmUp() {
         guard player == nil, let url = Bundle.main.url(forResource:"Silence",withExtension:"wav") else { return }
@@ -144,15 +183,8 @@ private final class Speaker: @unchecked Sendable {
     private func load(_ url: URL?, name: String, options: AVAudioSession.CategoryOptions, volume: Float, shares: Bool = false) {
         guard let url else { return }
         do {
-            let session = AVAudioSession.sharedInstance()
-            // Mixable in both cases. iOS refuses to start a session that interrupts others from the background.
-            if !shares { try session.setCategory(.playback,options:options) }
-            try session.setActive(true)
-            // Forgotten headphones would swallow the alarm. Only this category can be sent to the speaker.
-            if name != "Silence", !shares, UserDefaults.standard.object(forKey:"useSpeaker") as? Bool ?? true, session.currentRoute.outputs.contains(where:{ $0.portType != .builtInSpeaker }) {
-                try? session.setCategory(.playAndRecord,options:options.union(.defaultToSpeaker))
-                try? session.overrideOutputAudioPort(.speaker)
-            }
+            // Mixable in all cases. iOS refuses to start a session that interrupts others from the background.
+            if shares { try AVAudioSession.sharedInstance().setActive(true) } else { try activate(options,alarm:name != "Silence") }
             let next = try AVAudioPlayer(contentsOf:url)
             next.numberOfLoops = name == "Silence" ? 0 : -1 // Repeated by the next beat, which keeps the app awake in between.
             next.volume = volume
@@ -191,6 +223,7 @@ private final class Speaker: @unchecked Sendable {
 @MainActor final class VolumeHold {
     private lazy var view = MPVolumeView(frame:CGRect(x:-200,y:-200,width:1,height:1))
     private var before: Float?
+    var isHeld: Bool { before != nil }
     private var slider: UISlider? { view.subviews.compactMap { $0 as? UISlider }.first }
     func hold(_ level: Float, current: Float) {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
@@ -199,10 +232,10 @@ private final class Speaker: @unchecked Sendable {
         // Louder is fine. Only turning it down is undone.
         if current < level - 0.02 { set(level) }
     }
-    func release() {
+    func release(onSpeaker: Bool) {
         guard let old = before else { return }
         before = nil
-        set(old)
+        if onSpeaker { set(old) }
         view.removeFromSuperview()
     }
     private func set(_ level: Float) { slider?.setValue(level,animated:false); slider?.sendActions(for:.touchUpInside) }

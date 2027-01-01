@@ -48,6 +48,12 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         center.addObserver(forName:AVAudioSession.interruptionNotification,object:nil,queue:.main) { _ in
             Task { @MainActor in Conductor.shared.beat() }
         }
+        center.addObserver(forName:AVAudioSession.routeChangeNotification,object:nil,queue:.main) { note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            // Changes of our own category are left out: answering them would never end.
+            guard [.newDeviceAvailable,.oldDeviceUnavailable,.noSuitableRouteForCategory].contains(reason) else { return }
+            Task { @MainActor in if Conductor.shared.ringer.isPlaying { Conductor.shared.beatSoon() } }
+        }
         center.addObserver(forName:AVAudioSession.mediaServicesWereResetNotification,object:nil,queue:.main) { _ in
             Task { @MainActor in Conductor.shared.ringer.reset(); Conductor.shared.beat() }
         }
