@@ -62,13 +62,15 @@ Camera, motion, microphone, audio output and the Lock Screen cannot be checked b
 ## 0.12 Alarms that keep ringing (`v0.12`)
 On 1 January 2027 a 9:30 alarm without a mission did not wake its owner. The phone's log: iOS rang for twelve seconds, then the volume button ended the alert. Daybreak was suspended, and the action behind the Stop button never ran because it first had to open the app on a locked iPhone.
 - [~] Stays awake from the moment it leaves the screen until the alarm: background time at once, then a short silent sound every ten seconds, however far away the alarm is. Before, iOS suspended the app first
-- [~] Stop on the system alert, or a side button, no longer ends an alarm. The action runs on a locked iPhone, Daybreak rings on at the volume of the alarm, and another system alert follows
-- [~] One sound: ten seconds before the alarm the iOS alert is replaced by a silent one, and the app rings. A loud alert follows after fifteen seconds if it does not
-- [~] Pulse and Beacon are louder. Beacon is the louder backup sound and was the quietest of all
+- [x] Stop on the system alert, or a side button, no longer ends an alarm. The action runs on a locked iPhone, Daybreak rings on at the volume of the alarm, and another system alert follows
+- [x] One sound: ten seconds before the alarm the iOS alert is replaced by a silent one, and the app rings. A loud alert follows after fifteen seconds if it does not
+- [x] Pulse and Beacon are louder. Beacon is the louder backup sound and was the quietest of all
 - [~] The alarm stays on the speaker while headphones are connected: one audio category from the first to the last sound, the same player after an interruption. The volume is only raised on the speaker, never in headphones
 - [~] While Daybreak rings in the background, an iOS alert always waits at most 25 seconds away, in case iOS closes the app
-- [~] Alarms without a mission have backups too. They end after half an hour if nobody is there
-- [~] A note when Daybreak is closed in the app switcher while an alarm is set
+- [x] Alarms without a mission have backups too. They end after half an hour if nobody is there
+- [x] A note when Daybreak is closed in the app switcher while an alarm is set
+
+All core and simulator tests pass. The open lines are built, but only a real iPhone can prove them; see below.
 
 ## Needs an iPhone
 - [ ] How the new sounds sound. They were chosen by measurement, not by ear
@@ -76,6 +78,8 @@ On 1 January 2027 a 9:30 alarm without a mission did not wake its owner. The pho
 - [ ] Ringing screen appears at once when an alarm comes due with Daybreak open
 - [ ] Alarm with the phone locked, in silent mode and in a Focus
 - [ ] Volume hold, speaker output with headphones connected
+- [ ] A whole night awake in the background until the alarm, and the battery it takes. Seven minutes are proven
+- [ ] The loud iOS alert when Daybreak is closed just before or while it rings
 - [ ] Camera, barcode, steps, squats and shaking thresholds
 - [ ] A night of sleep tracking: battery, phases, snoring
 
