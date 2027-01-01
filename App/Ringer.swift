@@ -154,7 +154,7 @@ private final class Speaker: @unchecked Sendable {
                 try? session.overrideOutputAudioPort(.speaker)
             }
             let next = try AVAudioPlayer(contentsOf:url)
-            next.numberOfLoops = -1
+            next.numberOfLoops = name == "Silence" ? 0 : -1 // Repeated by the next beat, which keeps the app awake in between.
             next.volume = volume
             guard next.play() else { return }
             player?.stop()

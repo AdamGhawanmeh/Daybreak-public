@@ -59,6 +59,13 @@ Camera, motion, microphone, audio output and the Lock Screen cannot be checked b
 - [x] Streak of mornings finished within ten minutes, and twelve badges
 - [x] Everything saved to one file and loaded again
 
+## 0.12 Alarms that keep ringing (`v0.12`)
+On 1 January 2027 a 9:30 alarm without a mission did not wake its owner. The phone's log: iOS rang for twelve seconds, then the volume button ended the alert. Daybreak was suspended, and the action behind the Stop button never ran because it first had to open the app on a locked iPhone.
+- [~] Stays awake from the moment it leaves the screen until the alarm: background time at once, then a short silent sound every ten seconds, however far away the alarm is. Before, iOS suspended the app first
+- [~] Stop on the system alert, or a side button, no longer ends an alarm. The action runs on a locked iPhone, Daybreak rings on at the volume of the alarm, and another system alert follows
+- [~] Alarms without a mission have backups too. They end after half an hour if nobody is there
+- [~] A note when Daybreak is closed in the app switcher while an alarm is set
+
 ## Needs an iPhone
 - [ ] How the new sounds sound. They were chosen by measurement, not by ear
 - [ ] Brightness of the sunrise, and one night with smart wake-up

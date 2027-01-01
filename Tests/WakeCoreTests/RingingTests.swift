@@ -25,8 +25,27 @@ final class RingingTests: XCTestCase {
         var a = Occurrence(rule, at: due)
         a.engaged = due
         XCTAssertEqual(a.phase(at: at(1)), .ringing)
-        XCTAssertNil(a.renewed(at: at(1)))
-        XCTAssertNil(a.departed(at: at(1)))
+    }
+    /// 1 January 2027: a volume button ended the only alert of an alarm without a mission.
+    func testAStoppedAlertRingsAgain() throws {
+        var rule = Rule(); rule.missions = []
+        let a = Occurrence(rule, at: due)
+        XCTAssertTrue(a.signals.contains { $0.date == at(60) }, "a backup that needs no help from the app")
+        let b = try XCTUnwrap(a.departed(at: at(12), delay: 20))
+        XCTAssertTrue(b.signals.contains { $0.date == at(32) }, "another alert soon after the button")
+        XCTAssertEqual(b.phase(at: at(13)), .ringing, "the alarm is not finished")
+        XCTAssertFalse(b.isMissed(at: at(1700)))
+        XCTAssertTrue(b.isMissed(at: at(1801)), "nobody is there: it ends after half an hour")
+        XCTAssertNotNil(b.renewed(at: at(400)), "backups are refilled while it rings")
+    }
+    func testAlarmSavedWithOneAlertGetsBackups() throws {
+        var rule = Rule(); rule.missions = []
+        var old = Occurrence(rule, at: due); old.signals = [old.signals[0]]
+        let b = try XCTUnwrap(old.stocked(at: at(-3600)))
+        XCTAssertEqual(b.signals[0].id, old.signals[0].id, "the registered alert is kept")
+        XCTAssertEqual(b.signals.map { $0.date.timeIntervalSince(due) }.prefix(4), [0, 60, 120, 180])
+        XCTAssertEqual(b.signals.filter { $0.reserve == true }.count, Occurrence.reserveCount)
+        XCTAssertNil(b.stocked(at: at(-3600)))
     }
     func testWakeCheckPhases() throws {
         var rule = Rule(); rule.checkMinutes = 1
@@ -146,22 +165,19 @@ final class RingingTests: XCTestCase {
         h.foreground = false; h.systemAlert = false
         XCTAssertEqual(h.role, .ring)
         h.mission = .none; h.phase = .ringing
-        XCTAssertEqual(h.role, .silent, "a stopped alarm without a mission stays stopped")
+        XCTAssertEqual(h.role, .ring, "a stopped alert does not end an alarm without a mission either")
     }
     func testKeepAlivePolicy() {
-        let p = KeepAlivePolicy()
-        func decide(_ remaining: Double = 25, playing: Bool = false, due: Double? = 3600, battery: Double? = 0.8, charging: Bool = false) -> KeepAlivePolicy.Decision {
-            p.decide(remaining: remaining, playing: playing, untilDue: due, battery: battery, charging: charging)
+        func decide(due: Double? = 3600, battery: Double? = 0.8, charging: Bool = false) -> KeepAlivePolicy.Decision {
+            KeepAlivePolicy().decide(untilDue: due, battery: battery, charging: charging)
         }
-        XCTAssertEqual(decide(), .init(shouldPlay: true, nextCheck: 30))
-        XCTAssertEqual(decide(170), .init(shouldPlay: false, nextCheck: 5))
-        XCTAssertEqual(decide(.greatestFiniteMagnitude, playing: true), .init(shouldPlay: true, nextCheck: 30))
+        XCTAssertEqual(decide(), .init(shouldPlay: true, nextCheck: 10), "at once, not after a delay iOS does not grant")
         XCTAssertEqual(decide(due: 4), .init(shouldPlay: true, nextCheck: 4))
         XCTAssertEqual(decide(due: nil), .init(shouldPlay: false, nextCheck: nil))
-        XCTAssertEqual(decide(due: 13 * 3600), .init(shouldPlay: false, nextCheck: nil))
-        XCTAssertFalse(decide(battery: 0.1).shouldPlay)
-        XCTAssertTrue(decide(battery: 0.1, charging: true).shouldPlay)
-        XCTAssertTrue(decide(due: 300, battery: 0.1).shouldPlay)
+        XCTAssertTrue(decide(due: 40 * 3600).shouldPlay, "a suspended app would not wake up in time")
+        XCTAssertFalse(decide(battery: 0.04).shouldPlay)
+        XCTAssertTrue(decide(battery: 0.04, charging: true).shouldPlay)
+        XCTAssertTrue(decide(due: 300, battery: 0.04).shouldPlay)
     }
 }
 

@@ -40,7 +40,7 @@ final class CoreTests: XCTestCase {
 extension CoreTests {
     func testNoMissionAndRetryBudget() {
         var rule = Rule(); rule.missions = []
-        XCTAssertEqual(Occurrence(rule,at:now).signals.count,1)
+        XCTAssertEqual(Occurrence(rule,at:now).signals.filter{$0.reserve != true}.count,4,"an alarm without a mission has backups too")
         rule.missions = [.beat,.hunt]
         rule.retryCount = 8
         let occurrence = Occurrence(rule,at:now)

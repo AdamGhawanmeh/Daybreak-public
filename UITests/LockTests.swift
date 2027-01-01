@@ -137,6 +137,28 @@ final class LockTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["question"].waitForExistence(timeout:8))
     }
 
+    /// The buttons on the side of the iPhone stop a system alert as well. That must never be the end of an alarm.
+    func testStopOnTheAlertIsNotTheEnd() {
+        app.launchEnvironment["DAYBREAK_SEED"] = "35"
+        app.launchEnvironment["DAYBREAK_ROUTINE"] = "1" // No mission.
+        app.launchEnvironment["DAYBREAK_RETRY"] = "300" // The next alert can only come from the stop itself.
+        app.launch()
+        allowPrompts(12)
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(waitForSystemAlert(60))
+        let stop = springboard.buttons.matching(NSPredicate(format:"label CONTAINS[c] 'stop' OR label CONTAINS[c] 'close' OR label CONTAINS[c] 'dismiss'")).firstMatch
+        if !stop.waitForExistence(timeout:5) { let tree = XCTAttachment(string:springboard.debugDescription); tree.name = "springboard"; tree.lifetime = .keepAlways; add(tree) }
+        capture("before-stop")
+        stop.tap()
+        Thread.sleep(forTimeInterval:3)
+        capture("after-stop")
+        app.activate()
+        XCTAssertTrue(app.buttons["Dismiss"].waitForExistence(timeout:10),"it goes on ringing until it is dismissed in Daybreak")
+        app.buttons["Dismiss"].tap()
+        XCTAssertTrue(app.staticTexts["Make the bed"].waitForExistence(timeout:10))
+        expectSignals(0,"nothing is left to ring")
+    }
+
     /// The app once stopped answering now and then as an alarm came due on screen, so a single pass says little.
     func testRingsOnScreenEveryTime() {
         for round in 1...5 {

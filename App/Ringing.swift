@@ -27,6 +27,10 @@ nonisolated(unsafe) private var graphics: MTLDevice?
     private var renewing = false
     private var started = false
     private var soon = false
+    /// Time iOS grants in the background. Renewed on every beat, so the app is never suspended between two silent sounds.
+    private var grant = UIBackgroundTaskIdentifier.invalid
+    /// When the system alert that is sounding was first seen.
+    private var alertSince: Date?
     private var store: AlarmStore { .shared }
     private var sleep: SleepTracker { .shared }
     private var attention: Watcher { .shared }
@@ -48,7 +52,7 @@ nonisolated(unsafe) private var graphics: MTLDevice?
             Task { @MainActor in Conductor.shared.ringer.reset(); Conductor.shared.beat() }
         }
         center.addObserver(forName:UIApplication.willTerminateNotification,object:nil,queue:.main) { _ in
-            MainActor.assumeIsolated { if let a = AlarmStore.shared.locked { AlarmStore.shared.postNotices(a) } }
+            MainActor.assumeIsolated { if let a = AlarmStore.shared.locked { AlarmStore.shared.postNotices(a) } else { AlarmStore.shared.postClosedNotice() } }
         }
         store.refresh()
         beat()
@@ -58,6 +62,7 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         switch phase {
         case .active:
             foreground = true
+            store.clearClosedNotice()
             attention.touch()
             if store.data.routine != nil { RoutineReminder.cancel() }
             store.refresh()
@@ -65,11 +70,27 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         case .background:
             guard foreground else { break }
             foreground = false
+            renewGrant() // Before anything else: iOS may suspend the app as soon as this returns.
             if let run = store.data.routine { RoutineReminder.plan(run) }
             if let a = store.locked { finishInBackground { await AlarmStore.shared.depart(a.id) } }
         default: return
         }
         beat()
+        if !foreground, store.current == nil, !keepAlive().shouldPlay { endGrant(grant) }
+    }
+    private func renewGrant() {
+        let old = grant
+        var id = UIBackgroundTaskIdentifier.invalid
+        id = UIApplication.shared.beginBackgroundTask(withName:"Stay ready") {
+            MainActor.assumeIsolated { Conductor.shared.endGrant(id) }
+        }
+        grant = id
+        if old != .invalid { UIApplication.shared.endBackgroundTask(old) }
+    }
+    private func endGrant(_ id: UIBackgroundTaskIdentifier) {
+        guard id != .invalid else { return }
+        if grant == id { grant = .invalid }
+        UIApplication.shared.endBackgroundTask(id)
     }
     private func finishInBackground(_ work: @escaping @MainActor () async -> Void) {
         let app = UIApplication.shared
@@ -102,13 +123,17 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         if UIApplication.shared.isIdleTimerDisabled != locked { UIApplication.shared.isIdleTimerDisabled = locked }
 
         let keep = keepAlive()
+        if !foreground, keep.shouldPlay || phase.isLocked { renewGrant() }
+        let alert = a.map(systemAlert) ?? false
+        alertSince = alert ? alertSince ?? now : nil
         var handoff = Handoff()
         handoff.phase = phase
         handoff.mission = a?.mission ?? .none
         handoff.foreground = foreground
         handoff.hushMissions = UserDefaults.standard.object(forKey:"hushMissions") as? Bool ?? true
         handoff.keepAlive = keep.shouldPlay
-        handoff.systemAlert = a.map(systemAlert) ?? false
+        // The ring volume of the phone can be very low. After fifteen seconds the app joins in at the volume of the alarm.
+        handoff.systemAlert = alert && now.timeIntervalSince(alertSince ?? now) < 15
         // Sleep sounds and recordings own the session and already keep the app awake.
         let soft = phase == .gentle || (phase == .early && ringer.role != .off)
         if phase.isLocked || soft || ringer.role == .gentle || !sleep.usesAudio {
@@ -123,7 +148,7 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         if let a, phase.isLocked {
             if foreground, ringer.isCovering, !a.alertIDs.isDisjoint(with:store.alerting) { store.silenceSystemAlert(a) }
             renew(a)
-            if !foreground, !handoff.systemAlert, now > store.noticesUntil { store.postNotices(a) }
+            if !foreground, !alert, now > store.noticesUntil { store.postNotices(a) }
         }
         plan(phase.isLocked ? 1 : phase == .gentle ? min(5,keep.nextCheck ?? 5) : keep.nextCheck)
     }
@@ -131,18 +156,17 @@ nonisolated(unsafe) private var graphics: MTLDevice?
         guard a.alertIDs.isDisjoint(with:store.alerting) else { return true }
         return a.signals.enumerated().contains { i,s in
             let age = now.timeIntervalSince(s.date)
-            return age >= 0 && age < 4 && store.registered.contains(i == 0 ? a.mainAlert(at:now) : s.id)
+            return age >= 0 && age < 4 && s.date > store.silenced && store.registered.contains(i == 0 ? a.mainAlert(at:now) : s.id)
         }
     }
     private func keepAlive() -> KeepAlivePolicy.Decision {
         guard !foreground, UserDefaults.standard.object(forKey:"keepAlive") as? Bool ?? true else { return .init(shouldPlay:false,nextCheck:nil) }
         let device = UIDevice.current
-        let unfinished = store.locked.map { $0.mission != .none } ?? false
+        let unfinished = store.locked != nil
         var due = unfinished ? 0 : store.data.alarms.compactMap { $0.nextMoment(after:now) }.min()?.timeIntervalSince(now)
         // Movement is only measured while the app runs, and a microphone that went silent can only come back in it.
         if sleep.feelsMovement || sleep.listens { due = min(due ?? .infinity,3600) }
-        return KeepAlivePolicy().decide(remaining:UIApplication.shared.backgroundTimeRemaining,playing:ringer.isPlaying || sleep.usesAudio,untilDue:due,
-            battery:device.batteryLevel < 0 ? nil : Double(device.batteryLevel),charging:device.batteryState == .charging || device.batteryState == .full)
+        return KeepAlivePolicy().decide(untilDue:due,battery:device.batteryLevel < 0 ? nil : Double(device.batteryLevel),charging:device.batteryState == .charging || device.batteryState == .full)
     }
     /// Backups only move back while the app is open and can be heard. Otherwise they fire on time and are refilled.
     private func renew(_ a: Occurrence) {

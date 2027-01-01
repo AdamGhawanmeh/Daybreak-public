@@ -20,15 +20,18 @@ struct OpenMission: LiveActivityIntent {
     }
 }
 
-/// Stop on the system alert. An alarm without a mission ends here. A mission stays locked and opens in the app.
+/// Stop on the system alert. The side and volume buttons do the same, so this can happen half asleep or by accident:
+/// it ends the alert, and Daybreak goes on ringing until the alarm is finished in the app.
 struct StopSignal: LiveActivityIntent {
     static var title: LocalizedStringResource = "Stop alarm"
-    static var openAppWhenRun = true
+    /// In the background first. Opening the app is refused on a locked iPhone, and then nothing at all would run.
+    static var supportedModes: IntentModes { [.background,.foreground(.dynamic)] }
     @Parameter(title:"Signal") var signal: String
     init() {}
     init(_ id: UUID) { signal = id.uuidString }
     func perform() async throws -> some IntentResult {
         await AlarmStore.shared.stopped(signal)
+        try? await continueInForeground(alwaysConfirm:false)
         return .result()
     }
 }
@@ -146,6 +149,8 @@ final class Database {
     private var tail: Task<Void,Never>?
     private var reading = false, readAgain = false
     private var silencing = false
+    /// When the user last stopped a system alert.
+    private(set) var silenced = Date.distantPast
     /// False until the system's alerts were read once, so nothing is called missing too early.
     private var hasRead = false
     var current: Occurrence? { data.alarms.first { $0.id == active } }
@@ -191,9 +196,11 @@ final class Database {
         Conductor.shared.start()
         tick() // A new day takes over here before its alert is looked up.
         select(signal)
-        if let a = current, a.rule.steps.isEmpty, a.phase(at:Date()) == .ringing,
-           UUID(uuidString:signal).map(a.alertIDs.contains) == true { await finish(a) }
+        guard let a = locked, UUID(uuidString:signal).map(a.alertIDs.contains) == true else { return Conductor.shared.beat() }
+        alerting.subtract(a.alertIDs) // It has just ended. The app rings on without waiting for the next reading.
+        silenced = Date()
         Conductor.shared.beat()
+        if UIApplication.shared.applicationState != .active { await depart(a.id,delay:20) }
     }
     /// Brings every alarm up to date: a new time zone, a day nobody answered, an unfinished day that must not hold back the next.
     private func maintain(_ now: Date) {
@@ -504,9 +511,9 @@ extension AlarmStore {
         }
     }
     /// The app went to the background with a mission unfinished.
-    func depart(_ id: UUID) async {
+    func depart(_ id: UUID, delay: TimeInterval = 10) async {
         await serial { [self] in
-            guard let a = data.alarms.first(where:{$0.id == id}), let next = a.departed(at:Date()) else { return }
+            guard let a = data.alarms.first(where:{$0.id == id}), let next = a.departed(at:Date(),delay:delay) else { return }
             postNotices(next)
             do {
                 try update { ledger in
@@ -529,17 +536,29 @@ extension AlarmStore {
     }
     /// Safe to call while the process is ending: requests are handed to the system without waiting.
     func postNotices(_ a: Occurrence) {
-        guard !isolated, a.mission != .none else { return }
+        guard !isolated else { return }
         let now = Date()
         noticesUntil = now.addingTimeInterval(Occurrence.noticeOffsets.last ?? 0)
         for (name,offset) in zip(Self.notices(a.id),Occurrence.noticeOffsets) {
             let content = UNMutableNotificationContent()
             content.title = "\(a.rule.name) is not finished"
-            content.body = "Open Daybreak and complete \(a.mission.name) to stop the alarm."
+            content.body = a.mission == .none ? "Open Daybreak to end the alarm." : "Open Daybreak and complete \(a.mission.name) to stop the alarm."
             content.sound = UNNotificationSound(named:UNNotificationSoundName(Tones.file(a.rule.tone)))
             content.threadIdentifier = a.id.uuidString
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:name,content:content,trigger:UNTimeIntervalNotificationTrigger(timeInterval:offset,repeats:false)))
         }
+    }
+    /// Swiped away in the app switcher. iOS still rings, but Daybreak cannot ring on by itself.
+    func postClosedNotice() {
+        guard !isolated, data.alarms.contains(where:{ $0.rule.enabled && $0.due > Date() }) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Daybreak was closed"
+        content.body = "Open it again and leave it in the background, so your alarm can keep ringing until you are up."
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:"closed",content:content,trigger:UNTimeIntervalNotificationTrigger(timeInterval:2.5,repeats:false)))
+    }
+    func clearClosedNotice() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers:["closed"])
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers:["closed"])
     }
     /// The in-app ringer is audible, so the system alert for the same alarm can end.
     func silenceSystemAlert(_ a: Occurrence) {

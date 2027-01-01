@@ -13,11 +13,10 @@ extension Occurrence {
     static let reserveSpacing: TimeInterval = 300
 
     static func alerts(_ rule: Rule, at date: Date) -> [Signal] {
-        let count = rule.missions.isEmpty ? 0 : rule.retryCount
-        return (0...count).map { Signal(date.addingTimeInterval(Double($0 * rule.retrySeconds))) }
+        (0...rule.retryCount).map { Signal(date.addingTimeInterval(Double($0 * rule.retrySeconds))) }
     }
     static func reserves(_ rule: Rule, after date: Date, count: Int) -> [Signal] {
-        guard !rule.missions.isEmpty, count > 0 else { return [] }
+        guard count > 0 else { return [] }
         let spacing = max(reserveSpacing, Double(rule.retrySeconds))
         return (1...count).map { Signal(date.addingTimeInterval(Double($0) * spacing), reserve: true) }
     }
@@ -76,7 +75,9 @@ extension Occurrence {
     }
     /// Nobody reacted and the last alert is over. Asking for the mission hours later would help nobody.
     public func isMissed(at now: Date) -> Bool {
-        guard rule.enabled, engaged == nil, (departures ?? 0) == 0, now >= due else { return false }
+        guard rule.enabled, now >= due else { return false }
+        if mission == .none { return now > due.addingTimeInterval(1800) }
+        guard engaged == nil, (departures ?? 0) == 0 else { return false }
         return now > max(due.addingTimeInterval(1800), signals.map(\.date).max()!.addingTimeInterval(60))
     }
 
@@ -120,8 +121,10 @@ extension Occurrence {
     public func stocked(at now: Date, calendar: Calendar = .current) -> Occurrence? {
         guard rule.enabled else { return nil }
         var next = self, changed = false
-        if now < due, !rule.missions.isEmpty, !signals.contains(where: { $0.reserve == true }) {
-            next.signals += Self.reserves(rule, after: signals.map(\.date).max()!, count: Self.reserveCount)
+        if now < due, !signals.contains(where: { $0.reserve == true }) {
+            // Before 0.12 an alarm without a mission had a single alert.
+            if signals.count == 1 { next.signals += Self.alerts(rule, at: due).dropFirst() }
+            next.signals += Self.reserves(rule, after: next.signals.map(\.date).max()!, count: Self.reserveCount)
             changed = true
         }
         if !rule.weekdays.isEmpty, (upcoming ?? []).filter({ $0.due > now }).count < Self.runway {

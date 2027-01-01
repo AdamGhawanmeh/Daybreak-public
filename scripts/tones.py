@@ -17,7 +17,7 @@ def alert(period, pitch):
     for i in range(8*rate):
         phase = i/rate % period
         yield 0.48 * max(0,min(1,phase*90,(0.26-phase)*40)) * math.sin(tau*pitch*i/rate)
-plain = {"Pulse": lambda: alert(0.45,860), "Beacon": lambda: alert(1.1,540), "Silence": lambda: [0]*(8*rate)}
+plain = {"Pulse": lambda: alert(0.45,860), "Beacon": lambda: alert(1.1,540), "Silence": lambda: [0]*(3*rate//2)}
 
 rng = random.Random(170)
 noise = rng.random

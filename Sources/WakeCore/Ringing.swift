@@ -63,10 +63,10 @@ extension Occurrence {
     /// Backups closer than this are pushed back while the app itself is audibly ringing.
     public var leaseMargin: TimeInterval { min(15, Double(rule.retrySeconds) / 3) }
 
-    /// Keeps `retryCount` quick alerts and a sparse reserve ahead of an unfinished mission. With a margin this acts as a
+    /// Keeps `retryCount` quick alerts and a sparse reserve ahead of an unfinished alarm. With a margin this acts as a
     /// dead-man's switch: the nearest alert keeps moving while the app runs, and fires on its own if the app is closed.
     public func renewed(at now: Date, margin: TimeInterval = 0) -> Backups? {
-        guard phase(at: now).isLocked, mission != .none, rule.retrySeconds > 0 else { return nil }
+        guard phase(at: now).isLocked, rule.retrySeconds > 0 else { return nil }
         let retry = Double(rule.retrySeconds)
         let pending = signals.dropFirst().filter { $0.date > now }.sorted { $0.date < $1.date }
         let quick = pending.filter { $0.reserve != true }, far = pending.filter { $0.reserve == true }
@@ -86,9 +86,9 @@ extension Occurrence {
         return Backups(occurrence: next, withdrawn: withdrawn)
     }
 
-    /// Leaving the app mid-mission: count it and pull one alert in close.
+    /// Leaving the app, or stopping the system alert, before the alarm is finished: count it and pull one alert in close.
     public func departed(at now: Date, delay: TimeInterval = 10) -> Occurrence? {
-        guard phase(at: now).isLocked, mission != .none else { return nil }
+        guard phase(at: now).isLocked else { return nil }
         var next = self
         next.departures = (departures ?? 0) + 1
         let relay = now.addingTimeInterval(delay)
@@ -158,12 +158,13 @@ public struct Handoff: Sendable {
             if mission == .beat { return .off } // The microphone needs quiet.
             return hushMissions ? .hushed : .mission
         }
-        if systemAlert || mission == .none { return keepAlive ? .silent : .off }
+        if systemAlert { return keepAlive ? .silent : .off }
         return .ring
     }
 }
 
-/// Whether silent playback should hold the app awake, and when to look again.
+/// Whether the app stays awake in the background, and when to look again.
+/// iOS suspends an app within seconds of leaving the screen unless it plays sound. A short silent sound every ten seconds is enough.
 public struct KeepAlivePolicy: Sendable {
     public struct Decision: Equatable, Sendable {
         public var shouldPlay: Bool
@@ -171,16 +172,14 @@ public struct KeepAlivePolicy: Sendable {
         public var nextCheck: TimeInterval?
         public init(shouldPlay: Bool, nextCheck: TimeInterval?) { self.shouldPlay = shouldPlay; self.nextCheck = nextCheck }
     }
-    public var threshold: TimeInterval = 80
-    public var horizon: TimeInterval = 12 * 3600
-    public var lowBattery = 0.15
+    public var pulse: TimeInterval = 10
+    public var lowBattery = 0.05
     public init() {}
 
-    public func decide(remaining: TimeInterval, playing: Bool, untilDue: TimeInterval?, battery: Double?, charging: Bool) -> Decision {
-        guard let untilDue, untilDue <= horizon else { return Decision(shouldPlay: false, nextCheck: nil) }
+    /// A suspended app cannot wake itself later, so the distance to the alarm makes no difference.
+    public func decide(untilDue: TimeInterval?, battery: Double?, charging: Bool) -> Decision {
+        guard let untilDue else { return Decision(shouldPlay: false, nextCheck: nil) }
         if let battery, battery < lowBattery, !charging, untilDue > 600 { return Decision(shouldPlay: false, nextCheck: nil) }
-        let next = min(30, max(0.05, untilDue))
-        if !playing, remaining > threshold { return Decision(shouldPlay: false, nextCheck: min(5, remaining - threshold, next)) }
-        return Decision(shouldPlay: true, nextCheck: next)
+        return Decision(shouldPlay: true, nextCheck: min(pulse, max(0.05, untilDue)))
     }
 }
